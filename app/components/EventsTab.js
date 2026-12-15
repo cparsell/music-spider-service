@@ -1,5 +1,5 @@
 'use client'
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, Fragment } from 'react'
 import StatusBar from './StatusBar'
 import TabLayout from './TabLayout'
 import { getSalePhase } from '../../lib/salePhase'
@@ -866,34 +866,50 @@ export default function EventsTab() {
                     )}
                   </td>
                   <td className='py-2 pr-4 text-sm'>
-                    <div className='flex flex-col gap-1 whitespace-nowrap'>
+                    <div className='grid grid-cols-[max-content_1fr] items-start gap-x-6 gap-y-3'>
                       {event.dates?.map(d => (
-                        <span
-                          key={d.date}
-                          className='flex items-center gap-1.5'
-                        >
-                          {formatDate(d.date)}
+                        <Fragment key={d.date}>
+                          <span className='flex items-center gap-1.5 whitespace-nowrap'>
+                            {formatDate(d.date)}
 
-                          {(calendarAvailable || caldavAvailable) && (
-                            <CalendarButton
-                              googleAvailable={calendarAvailable}
-                              googleAdded={!!d.calendarEventId}
-                              caldavAvailable={caldavAvailable}
-                              caldavAdded={!!d.caldavEventId}
-                              syncing={syncingDates.has(
-                                `${event.id}:${d.date}`
-                              )}
-                              onClick={() =>
-                                addEventToCalendar(event.id, d.date)
-                              }
-                            />
-                          )}
-                          {d.isNew && (
-                            <span className='rounded-full bg-yellow-300 text-neutral-800 text-[10px] font-semibold px-1.5 py-0.5 text-shadow-none'>
-                              New
-                            </span>
-                          )}
-                        </span>
+                            {(calendarAvailable || caldavAvailable) && (
+                              <CalendarButton
+                                googleAvailable={calendarAvailable}
+                                googleAdded={!!d.calendarEventId}
+                                caldavAvailable={caldavAvailable}
+                                caldavAdded={!!d.caldavEventId}
+                                syncing={syncingDates.has(
+                                  `${event.id}:${d.date}`
+                                )}
+                                onClick={() =>
+                                  addEventToCalendar(event.id, d.date)
+                                }
+                              />
+                            )}
+                            {d.isNew && (
+                              <span className='rounded-full bg-yellow-300 text-neutral-800 text-[10px] font-semibold px-1.5 py-0.5 text-shadow-none'>
+                                New
+                              </span>
+                            )}
+                          </span>
+                          <div className='flex flex-col gap-1 whitespace-nowrap'>
+                            {d.urls?.map(u => (
+                              <a
+                                key={u.url}
+                                href={u.url}
+                                target='_blank'
+                                rel='noreferrer'
+                                className='text-blue-600 hover:underline'
+                              >
+                                {u.name}
+                                <StatusBadge
+                                  status={u.status}
+                                  sales={u.sales}
+                                />
+                              </a>
+                            ))}
+                          </div>
+                        </Fragment>
                       ))}
                     </div>
                   </td>
