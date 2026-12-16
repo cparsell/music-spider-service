@@ -5,9 +5,6 @@
 // personal-use deployment.
 export async function register() {
   if (process.env.NEXT_RUNTIME !== 'nodejs') return
-  // Isolated evaluation containers can disable every background task,
-  // including the otherwise unconditional library refresh at startup.
-  if (process.env.DISABLE_SCHEDULED_TASKS === 'true') return
 
   const { checkAndSendWeeklyEmail } =
     await import('./lib/emailSchedulerGoogle.js')

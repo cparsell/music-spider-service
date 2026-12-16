@@ -68,12 +68,6 @@ The only two ticket APIs (currently) free and available ot use are Ticketmaster 
 
 - [Configuration](https://github.com/cparsell/music-spider-service/blob/main/Setup-Configuration.md)
 
-## Development checks
-
-Install dependencies with `npm ci`, then run `npm test` for mocked artist identity, Ticketmaster and request-limiter regressions, `npm run lint` for ESLint, and `npm run build` for a production build. Tests use isolated temporary data directories and never call providers. No additional testing dependencies are required. The build downloads the configured Google Fonts, so it requires network access on a fresh machine.
-
-See the [complete PR review package](docs/Ticketmaster-Country-Search-PR.md) for identity migration, request budgets and validation limits, and the [isolated Unraid test guide](docs/Temporary-Unraid-Test.md) for Docker commands and manual acceptance. Set `DISABLE_SCHEDULED_TASKS=true` only when intentionally disabling all startup and hourly background jobs, such as in the isolated test container.
-
 ## License
 
 [MIT](LICENSE)

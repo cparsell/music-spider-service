@@ -37,7 +37,7 @@ Each artist retains its original name, canonical name, alternative names and ind
 
 **Resolve next 10** processes a bounded batch. Scheduled event searches also resolve at most ten eligible identities, using cached successes and negative/review retry windows. Verified selections are never changed automatically. Spotify imports retain their own IDs; identical names with different source IDs remain separate. Removing a saved name preserves library imports, historical identity records and event history.
 
-The additive `artist-identities.json` sidecar is migrated lazily and idempotently; existing manual lists and event history are not rewritten. Search/detail caching uses `artist-discovery-cache.json`. No extra database service is needed. See [migration and API budgets](docs/Ticketmaster-Country-Search-PR.md).
+The additive `artist-identities.json` sidecar is migrated lazily and idempotently; existing manual lists and event history are not rewritten. Search/detail caching uses `artist-discovery-cache.json`. Both files live in the existing data directory; no extra database service is needed. Back up the data directory before changing versions. To roll back, stop the app and restore the previous application version while preserving existing lists, events and history; the previous version does not use the new sidecar files.
 
 ## Event Search
 
@@ -83,7 +83,7 @@ Settings JSON fragments (merge with your existing configuration; do not replace 
 
 To return to geographic searching, set `ticketmasterSearchMode` to `geographic`. Saved countries are retained for later use.
 
-Each distinct country adds one event query per batch of up to 25 distinct resolved attraction IDs, plus pagination and individual keyword fallbacks. Combined mode adds the geographic queries too. Artist resolution runs outside area loops with a ten-artist budget; verified identities are reused without repeated resolution. Selecting the entire European preset therefore costs more requests than a few countries. See the [10/50/100-artist request estimates](docs/Ticketmaster-Country-Search-PR.md#request-budgets-and-caches).
+Each distinct country adds one event query per batch of up to 25 distinct resolved attraction IDs, plus pagination and individual keyword fallbacks. Combined mode adds the geographic queries too. Artist resolution runs outside area loops with a ten-artist budget; verified identities are reused without repeated resolution. Selecting the entire European preset therefore costs more requests than a few countries. With one resolved ID per artist and one page per batch, 10, 50 and 100 artists need respectively 1, 2 and 4 event requests per search area. Unresolved names, additional result pages, dense-batch splitting and retries add requests.
 
 The [Discovery API reference](https://developer.ticketmaster.com/products-and-docs/apis/discovery-api/v2/) documents `countryCode` as a single string without guaranteeing a list of countries, so Music Spider issues separate queries for each distinct country. All Ticketmaster requests share a queue in the running process, paced at four requests per second, below the documented default five per second. The documented default daily quota is 5,000 requests. HTTP 429 responses honor retry/reset headers with bounded retries; long cooldowns stop the run and report an error while preserving earlier results. Multiple app instances sharing a key must still coordinate their total usage.
 

@@ -8,7 +8,6 @@
     "build": "next build",
     "start": "next start -p 3100",
     "lint": "eslint",
-    "test": "node --test tests/ticketmaster.test.mjs tests/ticketmasterRequest.test.mjs tests/artistIdentities.test.mjs tests/eventPresentation.test.mjs",
     "lock": "node scripts/lock.js",
     "dock": "node scripts/release.js"
   },
