@@ -42,6 +42,7 @@ async function request(url, method = 'GET', body) {
 }
 
 function describeSchedule({ type, dayOfWeek, dayOfMonth, timeOfDay }) {
+  if (type === 'on-new') return 'When new events are found'
   if (type === 'daily') return `Daily at ${timeOfDay}`
   if (type === 'monthly') {
     return `Monthly on day ${dayOfMonth} at ${timeOfDay}`
@@ -199,6 +200,7 @@ function DigestForm({ initial, options, onSave, onCancel, saving }) {
   const setTrigger = patch =>
     setForm(f => ({ ...f, trigger: { ...f.trigger, ...patch } }))
   const { trigger, filters } = form
+  const onNew = trigger.type === 'on-new'
 
   return (
     <form
@@ -260,6 +262,7 @@ function DigestForm({ initial, options, onSave, onCancel, saving }) {
             <option value='daily'>Daily</option>
             <option value='weekly'>Weekly</option>
             <option value='monthly'>Monthly</option>
+            <option value='on-new'>When new events are found</option>
           </select>
           {trigger.type === 'weekly' && (
             <select
@@ -289,16 +292,20 @@ function DigestForm({ initial, options, onSave, onCancel, saving }) {
               ))}
             </select>
           )}
-          <span>at</span>
-          <input
-            type='time'
-            aria-label='Time of day'
-            value={trigger.timeOfDay}
-            onChange={e => setTrigger({ timeOfDay: e.target.value })}
-            required
-            className={inputClass}
-          />
-          <span className='text-neutral-500'>(server time)</span>
+          {!onNew && (
+            <>
+              <span>at</span>
+              <input
+                type='time'
+                aria-label='Time of day'
+                value={trigger.timeOfDay}
+                onChange={e => setTrigger({ timeOfDay: e.target.value })}
+                required
+                className={inputClass}
+              />
+              <span className='text-neutral-500'>(server time)</span>
+            </>
+          )}
         </div>
       </fieldset>
 
@@ -318,21 +325,23 @@ function DigestForm({ initial, options, onSave, onCancel, saving }) {
       </label>
 
       <div className='flex flex-col gap-1 text-sm'>
-        <label className='flex items-center gap-2'>
-          <input
-            type='checkbox'
-            checked={form.skipIfEmpty}
-            onChange={e => set({ skipIfEmpty: e.target.checked })}
-          />
-          Don&apos;t send when nothing matches
-        </label>
+        {!onNew && (
+          <label className='flex items-center gap-2'>
+            <input
+              type='checkbox'
+              checked={form.skipIfEmpty}
+              onChange={e => set({ skipIfEmpty: e.target.checked })}
+            />
+            Don&apos;t send when nothing matches
+          </label>
+        )}
         <label className='flex items-center gap-2'>
           <input
             type='checkbox'
             checked={form.enabled}
             onChange={e => set({ enabled: e.target.checked })}
           />
-          Send on this schedule
+          Turn this digest on
         </label>
       </div>
 
@@ -349,7 +358,7 @@ function DigestForm({ initial, options, onSave, onCancel, saving }) {
           ) : preview.error ? (
             <span className='text-red-600'>{preview.error}</span>
           ) : (
-            `${preview.count} matching ${preview.count === 1 ? 'event' : 'events'} right now`
+            `${preview.count} matching ${preview.count === 1 ? 'event' : 'events'} right now${onNew ? '; only newly found ones are emailed' : ''}`
           )}
         </span>
         <button
@@ -456,7 +465,7 @@ export default function DigestsTab() {
 
   return (
     <TabLayout
-      description='Email digests limited to the artists, cities or venues you choose, each on its own schedule. These are separate from the weekly and new-event emails in Settings.'
+      description='Email digests limited to the artists, cities or venues you choose, sent on a schedule or when a search finds new events. These are separate from the weekly and new-event emails in Settings.'
       controls={
         !editing && (
           <button
