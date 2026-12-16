@@ -36,6 +36,8 @@ Pick one or more sources under **Event Search > Event Search Sources**:
 - **Ticketmaster**:
   - **Note**: The first time Ticketmaster is searched it will take longer. This is so that it can cache the `attraction ID` of each artist. After that, it will batch search 25 artists at a time, making the search process much quicker. It will refresh these `attraction IDs` every 30 days.
   - `Consumer Key` from [Ticketmaster Developer Dashboard](https://developer.ticketmaster.com/). Create an account then create an "app" - use the `Consumer Key` it gives you (not the `Consumer Secret`, which isn't needed for the Discovery API this app uses). **NOTE: Ticketmaster asks you to set a `Redirect URI` but it is unnecessary. You can set it to `http://127.0.0.1/` if required to get the key**
+  - `Search mode`: **Geographic radius** (the default) searches near your locations; **Countries** searches entire selected countries; **Combined** runs both and merges duplicate Ticketmaster event IDs. Country searches can find concerts whose venue coordinates are missing or incorrectly set to `0,0`, which radius searches can miss.
+  - `Countries`: shown in Countries and Combined modes. Search by country name/code, select checkboxes, remove individual selections, or clear the list. **Add European countries (including UK)** adds the supported European countries without removing your other selections. Countries outside Europe, such as the United States, Australia and Japan, are also available. The list follows Ticketmaster's supported codes, including its legacy separate Northern Ireland code; API availability varies by country.
   - `Lat/Long` of your area can be found at [latlong.net](https://www.latlong.net/). Add more than one location by putting each on its own line.
   - `Radius` (in miles or km) - applies to every location.
   - `Include VIP/hospitality package listings` - Ticketmaster sells VIP, hospitality and premium-seat packages, listed separately alongside the ordinary ticket for the same show ("VIP Packages", "PACKAGE ...", "Premium Packages", "Logen-Seat", "Hospitality"), so one concert can come back as four or five results. Off by default, which keeps just the ordinary listing. Turn it on to get an extra link per package on the show's card. A package is only hidden when the ordinary listing for that same venue and night was found too, so a show should not disappear entirely.
@@ -43,6 +45,39 @@ Pick one or more sources under **Event Search > Event Search Sources**:
   - Artists are searched 25 per request and filtered to your Ticketmaster `Lat/Long`, `Radius` and `Units`, so a full run costs roughly `artists / 25` calls per location. `Max API calls per search` stops a run early as a safety limit.
   - When Ticketmaster is also enabled, JamBase's Ticketmaster links are left out to avoid duplicates.
 - **Resident Advisor**: no API key needed. Just open the **Resident Advisor** subsection and use the region search box to find and add your city/country - matching events near those regions are pulled automatically. More than one region can be added.
+
+### Ticketmaster country search
+
+Select **Settings > Event Search > Ticketmaster API > Search mode**, then choose at least one country for Countries or Combined mode. Country requests omit latitude/longitude, radius and units entirely; they require no geocoding service. Geographic fields are hidden in Countries mode unless JamBase needs those shared fields. Combined mode also requires valid coordinates, a positive radius and miles or kilometers.
+
+Changes auto-save after validation. If you clear every country while in Countries or Combined mode, the status bar asks you to select at least one; the invalid form is not saved. Select countries or switch back to Geographic radius to save again. Existing installations remain in Geographic radius mode without any migration. Existing `LAT_LONG`, `RADIUS` and `UNITS` environment fallbacks continue to work. The new options are saved in `settings.json` through the existing settings API; no new environment variables are required.
+
+Settings JSON fragments (merge with your existing configuration; do not replace credentials):
+
+```json
+{
+  "ticketmasterSearchMode": "country",
+  "ticketmasterCountries": ["IT", "GB", "US"]
+}
+```
+
+```json
+{
+  "ticketmasterSearchMode": "combined",
+  "ticketmasterCountries": ["IT", "BE"],
+  "latLong": "46.0569,14.5058",
+  "radius": "1000",
+  "units": "km"
+}
+```
+
+To return to geographic searching, set `ticketmasterSearchMode` to `geographic`. Saved countries are retained for later use.
+
+Each distinct country adds one event query per batch of up to 25 resolved artists, plus pagination and individual keyword fallbacks. Combined mode adds the geographic queries too. Attraction IDs are resolved once per artist, cached as before, and reused across areas. Selecting the entire European preset therefore costs more requests than a few countries.
+
+The [Discovery API reference](https://developer.ticketmaster.com/products-and-docs/apis/discovery-api/v2/) documents `countryCode` as a single string without guaranteeing a list of countries, so Music Spider issues separate queries for each distinct country. All Ticketmaster requests share a queue in the running process, paced at four requests per second, below the documented default five per second. The documented default daily quota is 5,000 requests. HTTP 429 responses honor retry/reset headers with bounded retries; long cooldowns stop the run and report an error while preserving earlier results. Multiple app instances sharing a key must still coordinate their total usage.
+
+Dense attraction batches are split to avoid Ticketmaster's 1,000-result deep-paging ceiling. If one artist/area alone still exceeds it, accessible pages are retained and the search reports an explicit incomplete-results error. Artist matching and VIP/package filtering still apply to country results. A festival does not need the artist in its title if its attraction name exactly matches your artist; provider metadata and existing name-matching limitations can still exclude a listing.
 
 ## Notifications
 

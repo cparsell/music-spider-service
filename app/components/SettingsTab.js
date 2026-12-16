@@ -4,6 +4,8 @@ import { createPortal } from 'react-dom'
 import StatusBar from './StatusBar'
 import TabLayout from './TabLayout'
 import { RA_REGIONS } from '@/lib/raRegions.js'
+import { TICKETMASTER_SEARCH_MODES, validateTicketmasterSearch } from '@/lib/ticketmasterCountries.js'
+import TicketmasterCountryPicker from './TicketmasterCountryPicker'
 
 const RA_REGIONS_BY_ID = new Map(RA_REGIONS.map(r => [r.id, r.label]))
 
@@ -120,23 +122,39 @@ const SECTIONS = [
   },
   {
     title: 'Ticketmaster API',
+    description:
+      'Geographic radius searches near your locations, but can miss venues with bad coordinates. Countries searches entire selected countries without a radius. Combined searches both and merges duplicates. Lat/Long, Radius and Units also apply to JamBase when enabled.',
     fields: [
       { key: 'ticketmasterApiKey', label: 'Consumer Key', type: 'password' },
+      {
+        key: 'ticketmasterSearchMode',
+        label: 'Search mode',
+        type: 'select',
+        options: TICKETMASTER_SEARCH_MODES
+      },
+      {
+        key: 'ticketmasterCountries',
+        type: 'countryPicker',
+        showIf: form => (form.ticketmasterSearchMode || 'geographic') !== 'geographic'
+      },
       {
         key: 'latLong',
         label:
           "Lat/Long - one location per line, e.g. 34.0522,-118.2437 (comma, space, slash, or similar separators all work within a line). Multiple locations are all searched. NOTE: Dashes are reserved for negative latitudes/longitudes, so don't use them as separators.",
-        type: 'textarea'
+        type: 'textarea',
+        showIf: form => form.ticketmasterSearchMode !== 'country' || (form.eventSearchSources || []).includes('jambase')
       },
       {
         key: 'radius',
         label: 'Radius (applies to every location above)',
-        type: 'text'
+        type: 'text',
+        showIf: form => form.ticketmasterSearchMode !== 'country' || (form.eventSearchSources || []).includes('jambase')
       },
       {
         key: 'units',
         label: 'Units',
         type: 'switch',
+        showIf: form => form.ticketmasterSearchMode !== 'country' || (form.eventSearchSources || []).includes('jambase'),
         options: [
           { value: 'miles', label: 'Miles' },
           { value: 'km', label: 'Kilometers' }
@@ -1182,6 +1200,7 @@ function RegionPicker({ value, onChange }) {
 export default function SettingsTab({ isConfigured }) {
   const [form, setForm] = useState(null)
   const [saveState, setSaveState] = useState('idle') // idle | pending | saving | saved | error
+  const [saveError, setSaveError] = useState('')
   // Which top-level SettingsSection is currently open
   // null when all are collapsed.
   const [openSection, setOpenSection] = useState(null)
@@ -1206,14 +1225,20 @@ export default function SettingsTab({ isConfigured }) {
     pendingSaveRef.current = false
     setSaveState('saving')
     try {
+      validateTicketmasterSearch(formRef.current)
       const res = await fetch('/api/settings', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(formRef.current)
       })
-      if (!res.ok) throw new Error('Failed to save settings')
+      if (!res.ok) {
+        const data = await res.json()
+        throw new Error(data.error || 'Failed to save settings')
+      }
+      setSaveError('')
       setSaveState('saved')
-    } catch {
+    } catch (err) {
+      setSaveError(err.message)
       setSaveState('error')
     }
   }
@@ -1341,7 +1366,24 @@ export default function SettingsTab({ isConfigured }) {
         {section.fields
           .filter(f => (f.showIf ? f.showIf(form) : true))
           .map(f =>
-            f.type === 'regionPicker' ? (
+            f.type === 'countryPicker' ? (
+              <TicketmasterCountryPicker
+                key={f.key}
+                value={form[f.key] || []}
+                onChange={v => updateField(f.key, v)}
+              />
+            ) : f.type === 'select' ? (
+              <label key={f.key} className='flex flex-col gap-1 text-sm'>
+                {f.label}
+                <select
+                  value={form[f.key] || 'geographic'}
+                  onChange={e => updateField(f.key, e.target.value)}
+                  className='border border-neutral-400 rounded px-2 py-1 bg-neutral-800 text-white w-full sm:w-fit'
+                >
+                  {f.options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </select>
+              </label>
+            ) : f.type === 'regionPicker' ? (
               <div key={f.key} className='flex flex-col gap-1 text-sm'>
                 {f.label}
                 <RegionPicker
@@ -1671,7 +1713,7 @@ export default function SettingsTab({ isConfigured }) {
       : saveState === 'saved'
         ? 'All changes saved'
         : saveState === 'error'
-          ? 'Failed to save changes'
+          ? saveError || 'Failed to save changes'
           : ''
 
   return (

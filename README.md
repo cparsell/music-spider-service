@@ -16,6 +16,7 @@ The only two ticket APIs (currently) free and available ot use are Ticketmaster 
 - **Custom list:** manually pin artists to always include
 - **Ignore list:** exclude specific artists from top-artists and event search entirely (e.g. artists who are not alive, not touring, or you're just not going to see them live)
 - **Event search:** Ticketmaster, Resident Advisor and/or JamBase matched against your list of artists - schedule weekly event searches to update the list or start the search manually
+- **Ticketmaster search areas:** geographic radius, selected countries worldwide, or both; country searches also find venues with missing or zero coordinates. Includes a supported European countries preset with the UK. [Configuration](Setup-Configuration.md#ticketmaster-country-search).
 - **Events UI:** Peruse the discovered events in card and list views, sortable columns, per-event delete/ignore. Status of events is included if tickets are listed as `offsale`, `canceled`, `postponed`, or `rescheduled`). Dates of a presale are included as well.
 - **Notifications:**
   - Weekly event digest email
@@ -66,6 +67,10 @@ The only two ticket APIs (currently) free and available ot use are Ticketmaster 
 ## Configuring the app
 
 - [Configuration](https://github.com/cparsell/music-spider-service/blob/main/Setup-Configuration.md)
+
+## Development checks
+
+Install dependencies with `npm ci`, then run `npm test` for the mocked Ticketmaster regression tests, `npm run lint` for ESLint, and `npm run build` for a production build. Tests use an isolated temporary data directory and never call Ticketmaster. No additional testing dependencies are required. The build downloads the configured Google Fonts, so it requires network access on a fresh machine.
 
 ## License
 
