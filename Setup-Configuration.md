@@ -129,3 +129,5 @@ A GCP service account (see [above](#using-a-service-account-for-google-calendar)
 ---
 
 [Back to README](https://github.com/cparsell/music-spider-service/blob/main/README.md)
+
+Event cards and lists use the browser locale for dates and country-code names. New Ticketmaster results retain venue timezone and unknown-time metadata; unknown times display date only. Festival ticket offers group conservatively only with explicit festival identity, venue and edition-year metadata, retaining individual dates, offer links and artist associations.

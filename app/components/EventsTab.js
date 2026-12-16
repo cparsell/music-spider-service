@@ -1,28 +1,11 @@
 'use client'
+import { formatAddress, uniqueTicketLinks, countryLabel, formatEventDate } from '../../lib/eventPresentation.js'
 import { useState, useEffect, useRef, Fragment } from 'react'
 import StatusBar from './StatusBar'
 import TabLayout from './TabLayout'
 import { getSalePhase } from '../../lib/salePhase'
 import { cardGradientClasses } from '../../lib/cardGradient'
 import { StarIcon } from '../assets/SvgIcons'
-
-function formatDate(dateValue) {
-  const d = new Date(dateValue)
-  if (isNaN(d)) return String(dateValue)
-  const datePart = new Intl.DateTimeFormat('en-US', {
-    // timeZone: "America/Los_Angeles",
-    // year: "numeric",
-    weekday: 'short',
-    month: 'numeric',
-    day: 'numeric'
-  }).format(d)
-
-  const timePart = d
-    .toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-    .replace(':00', '')
-    .replace(' ', '')
-  return `${datePart}, ${timePart}`
-}
 
 const STATUS_LABELS = {
   canceled: 'Canceled',
@@ -853,16 +836,16 @@ export default function EventsTab() {
                   </td>
                   <td className='py-2 pr-4'>
                     {event.venue}
-                    {event.address && (
+                    {(event.address || countryLabel(event)) && (
                       <div className='text-xs text-neutral-500'>
-                        {event.address.trim()}
+                        {formatAddress(event.address, countryLabel(event))}
                       </div>
                     )}
                   </td>
                   <td className='py-2 pr-4'>
                     {renderActs(
                       event.actsList,
-                      event.actsDisplay || event.acts?.join(', ') || ''
+                      event.festivalEdition ? 'See individual dates' : event.actsDisplay || event.acts?.join(', ') || ''
                     )}
                   </td>
                   <td className='py-2 pr-4 text-sm'>
@@ -870,7 +853,7 @@ export default function EventsTab() {
                       {event.dates?.map(d => (
                         <Fragment key={d.date}>
                           <span className='flex items-center gap-1.5 whitespace-nowrap'>
-                            {formatDate(d.date)}
+                            {formatEventDate(d)}{event.festivalEdition && d.acts?.length ? ` ? ${d.acts.join(', ')}` : ''}
 
                             {(calendarAvailable || caldavAvailable) && (
                               <CalendarButton
@@ -892,23 +875,7 @@ export default function EventsTab() {
                               </span>
                             )}
                           </span>
-                          <div className='flex flex-col gap-1 whitespace-nowrap'>
-                            {d.urls?.map(u => (
-                              <a
-                                key={u.url}
-                                href={u.url}
-                                target='_blank'
-                                rel='noreferrer'
-                                className='text-blue-600 hover:underline'
-                              >
-                                {u.name}
-                                <StatusBadge
-                                  status={u.status}
-                                  sales={u.sales}
-                                />
-                              </a>
-                            ))}
-                          </div>
+
                         </Fragment>
                       ))}
                     </div>
@@ -916,7 +883,7 @@ export default function EventsTab() {
                   <td className='py-2 pr-4 text-sm whitespace-nowrap'>
                     <div className='flex flex-col gap-1 '>
                       {event.dates?.map(d =>
-                        d.urls?.map(u => (
+                        uniqueTicketLinks(d.urls).map(u => (
                           <a
                             key={u.url}
                             href={u.url}
@@ -924,7 +891,7 @@ export default function EventsTab() {
                             rel='noreferrer'
                             className='text-blue-600 hover:underline'
                           >
-                            {u.name}
+                            {u.name}{event.festivalEdition && u.acts?.length ? ` ? ${u.acts.join(', ')}` : ''}
                             <StatusBadge status={u.status} sales={u.sales} />
                           </a>
                         ))
@@ -1038,12 +1005,12 @@ export default function EventsTab() {
                       {event.venue}
                       {/* {event.city ? `, ${event.city}` : ""} */}
                     </p>
-                    {event.address && (
+                    {(event.address || countryLabel(event)) && (
                       <p className='text-xs text-neutral-300'>
-                        {event.address.trim()}
+                        {formatAddress(event.address, countryLabel(event))}
                       </p>
                     )}
-                    {event.actsDisplay && (
+                    {event.actsDisplay && !event.festivalEdition && (
                       <p className='text-sm mt-1 text-white'>
                         {renderActs(event.actsList, event.actsDisplay)}
                       </p>
@@ -1057,7 +1024,7 @@ export default function EventsTab() {
                           {/* Row 1: date, calendar button, "New" badge */}
                           <div className='flex items-center gap-1.5'>
                             <span className='text-neutral-100 shrink-0 flex items-center gap-1.5'>
-                              {formatDate(d.date)}
+                              {formatEventDate(d)}
                               {(calendarAvailable || caldavAvailable) && (
                                 <CalendarButton
                                   googleAvailable={calendarAvailable}
@@ -1081,7 +1048,7 @@ export default function EventsTab() {
                           </div>
                           {/* Row 2: ticket links, wrapping onto more lines as needed */}
                           <div className='flex flex-wrap items-center gap-x-3 gap-y-0.5'>
-                            {d.urls?.map(u => (
+                            {uniqueTicketLinks(d.urls).map(u => (
                               <a
                                 key={u.url}
                                 href={u.url}
@@ -1089,7 +1056,7 @@ export default function EventsTab() {
                                 rel='noreferrer'
                                 className='text-blue-300 hover:underline whitespace-nowrap'
                               >
-                                {u.name}
+                                {u.name}{event.festivalEdition && u.acts?.length ? ` ? ${u.acts.join(', ')}` : ''}
                                 <StatusBadge
                                   status={u.status}
                                   sales={u.sales}

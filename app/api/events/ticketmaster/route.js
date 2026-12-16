@@ -1,3 +1,4 @@
+import { formatAddress, festivalEdition } from '../../../../lib/eventPresentation.js'
 import {
   chunkArray,
   arrayRemoveDupes,
@@ -342,7 +343,8 @@ function parseEvents(data, searchArtists) {
 
     let date
     const start = item.dates?.start || {}
-    if (start.localTime)
+    if (start.dateTime) date = new Date(start.dateTime)
+    else if (start.localTime)
       date = new Date(`${start.localDate} ${start.localTime}`)
     else if (start.dateTime) date = new Date(start.dateTime)
     else if (start.localDate) date = new Date(start.localDate)
@@ -357,13 +359,16 @@ function parseEvents(data, searchArtists) {
     const isPackage = isPackageListing(item.name)
     eventsArr.push({
       eName: item.name,
+      festivalEdition: festivalEdition(item),
       acts,
       venue: venueName,
       city: venueCity,
       date,
       urls: [
         {
-          name: isPackage ? 'Ticketmaster (package)' : 'Ticketmaster',
+          name: festivalEdition(item) ? item.name : isPackage ? 'Ticketmaster (package)' : 'Ticketmaster',
+          acts,
+          offerDate: start.localDate,
           url,
           // dates.status.code: onsale | offsale | cancelled | postponed |
           // rescheduled. "offsale" can mean sold out or sale window ended.
@@ -372,7 +377,10 @@ function parseEvents(data, searchArtists) {
         }
       ],
       image,
-      address: `${venueAddress}, ${venueCity}, ${venueState}`,
+      address: formatAddress(venueAddress, venueCity, venueState),
+      country: item._embedded?.venues?.[0]?.country?.name,
+      countryCode: item._embedded?.venues?.[0]?.country?.countryCode,
+      presentation: { localTime: start.localTime, absoluteTime: !!start.dateTime, localDate: start.localDate, timeZone: item.dates?.timezone || item._embedded?.venues?.[0]?.timezone, timeUnknown: !start.localTime || start.noSpecificTime === true || start.timeTBA === true || start.timeTBD === true },
       isPackage
     })
     console.info(

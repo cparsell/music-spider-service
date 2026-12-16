@@ -189,3 +189,19 @@ Review the additive sidecar migration and identity/status transitions first, the
 Strict exact names still provide less assurance than explicit provider selection. A bounded candidate set that is truncated is never auto-confirmed; provider data itself can still be incomplete. Fuzzy suggestions are ranked only among candidates the provider returns, so a misspelling can yield no suggestions. Manual-only fallback remains conservative and may miss legitimate shows. No automatic broad fuzzy equivalence, every-day festival assignment or live inventory guarantee is introduced.
 
 Single-artist results beyond deep paging, simultaneous application instances, unavailable browser validation, existing lint debt and the unbuilt Docker image remain practical limits. The [temporary deployment guide](Temporary-Unraid-Test.md) includes manual acceptance, persistence, API-budget and notification-dedup checks. Nothing has been pushed or submitted.
+
+## Final presentation polish and user evaluation
+
+The user reports successful manual evaluation of the core implementation in an isolated Unraid container: country discovery, 43-country European preset including UK, Milan blink-182 discovery, autocomplete artwork/classification, Blink 182 and Pink canonical selection, and Download/Graspop/Pinkpop appearances. These are user-reported results. The final six presentation changes have not been manually tested on Unraid. No production or temporary container was accessed or changed during development.
+
+Final polish omits missing/repeated address components; deduplicates conservatively normalized URLs while preserving distinct paths, queries and fragments; removes duplicate list-view link rendering; displays provider countries with localized-code fallback; and uses browser-locale Intl date/time formatting. Ticketmaster absolute dateTime is preferred to server-local parsing. Venue timezone and provider local date/time/unknown-time flags are stored additively per date, without rewriting existing timestamps. Unknown times display date only; legitimate early-morning times remain visible. Legacy dates without timezone metadata retain browser-timezone display until refreshed.
+
+Festival offers group only with an explicitly festival-classified attraction ID, venue ID and matching year explicitly present in the festival attraction name. Missing metadata keeps cards separate. Grouped offers retain original descriptions/URLs, dates and date-specific artists; the card does not apply the union of artists to every day. Year-based edition grouping assumes one edition per festival identity/venue/year; unusual multiple editions require separate provider identities. Existing package filtering is unchanged. No grouping is inferred from similar titles alone.
+
+Focused regression tests cover address cleanup, URL options, localized countries, Slovenian dates, venue offsets, early morning, date-only/TBA and floating times, conservative festival keys and persisted per-date offer associations. Final validation results are recorded in the PR description.
+
+Current upstream main was fetched at 5c063fc (v0.2.30), two commits beyond the branch base. The three-dot branch diff contains only this feature's changes; upstream digest migration changes are not reverted. The branch has not been rebased; integration with the latest digest-related settings/instrumentation changes may need conflict resolution before merge.
+
+Final automated validation: 78 mocked tests; production build passed with existing tracing warnings; changed-file lint adds no diagnostics (EventsTab retains its baseline one error/four warnings); whitespace checks passed. Earlier Node 26 reruns intermittently encountered Windows EPERM during atomic JSON rename; the final Node 20 run is recorded separately below. No live-provider or Unraid validation of the final polish was performed.
+
+Final Node 20.20.2 result: 78 passed, 0 failed.
