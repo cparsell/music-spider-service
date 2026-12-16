@@ -12,6 +12,7 @@ export async function register() {
     await import('./lib/webhookScheduler.js')
   const { checkAndSendWeeklySmtpEmail } =
     await import('./lib/emailSchedulerSmtp.js')
+  const { checkAndSendDigests } = await import('./lib/digestScheduler.js')
   const { checkAndRefreshTopArtists } =
     await import('./lib/topArtistsRefreshScheduler.js')
   const { checkAndRunEventSearch } =
@@ -28,6 +29,9 @@ export async function register() {
     )
     checkAndSendWeeklySmtpEmail().catch(err =>
       console.error('Weekly SMTP email scheduler error:', err)
+    )
+    checkAndSendDigests().catch(err =>
+      console.error('Digest scheduler error:', err)
     )
     checkAndRefreshTopArtists().catch(err =>
       console.error('Top artists refresh scheduler error:', err)

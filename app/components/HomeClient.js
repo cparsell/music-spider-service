@@ -4,13 +4,15 @@ import TopArtistsTab from './TopArtistsTab'
 import ArtistListManager from './ArtistListManager'
 import EventsTab from './EventsTab'
 import SettingsTab from './SettingsTab'
+import DigestsTab from './DigestsTab'
 import {
   CalendarIcon,
   CogIcon,
   BookmarkIcon,
   ChartBarIcon,
   IgnoreIcon,
-  HeartIcon
+  HeartIcon,
+  MailIcon
 } from '../assets/SvgIcons'
 
 const TABS = [
@@ -18,6 +20,7 @@ const TABS = [
   { id: 'top', label: 'Top Artists', icon: ChartBarIcon },
   { id: 'custom', label: 'Custom List', icon: BookmarkIcon },
   { id: 'ignored', label: 'Ignore List', icon: IgnoreIcon },
+  { id: 'digests', label: 'Digests', icon: MailIcon },
   { id: 'settings', label: 'Settings', icon: CogIcon }
 ]
 
@@ -111,6 +114,7 @@ export default function HomeClient({ defaultTab, isConfigured }) {
             />
           )}
           {tab === 'events' && <EventsTab />}
+          {tab === 'digests' && <DigestsTab />}
           {tab === 'settings' && <SettingsTab isConfigured={isConfigured} />}
         </div>
       </div>

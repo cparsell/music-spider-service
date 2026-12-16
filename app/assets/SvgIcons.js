@@ -102,6 +102,28 @@ export function IgnoreIcon({ ignored = false, size = 20, className }) {
   )
 }
 
+export function MailIcon({ className, size = 20 }) {
+  return (
+    <Icon size={size} className={className}>
+      <rect
+        x='3'
+        y='4.5'
+        width='14'
+        height='11'
+        rx='1.5'
+        stroke='currentColor'
+        strokeWidth='2'
+      />
+      <path
+        d='M3.5 6l6.5 5 6.5-5'
+        stroke='currentColor'
+        strokeWidth='2'
+        strokeLinejoin='round'
+      />
+    </Icon>
+  )
+}
+
 export function CogIcon({ className }) {
   return (
     <svg
