@@ -52,6 +52,8 @@ beforeEach(async () => {
   setProgress({ cancelRequested: false })
   await writeJsonFile('settings.json', settings)
   await writeJsonFile('events.json', [])
+  await writeJsonFile('artist-identities.json', { version: 1, artists: [] })
+  await writeJsonFile('artist-discovery-cache.json', {})
   await writeJsonFile('ticketmaster-attraction-ids.json', {
     [artist]: { attractionId, cachedAt: Date.now() }
   })
@@ -201,11 +203,11 @@ test('unrelated tribute attractions do not pass merely because the title contain
   assert.equal((await searchTMLoop([artist])).length, 0)
 })
 
-test('documents the existing case-sensitive attraction filter without broadening artist matching', async () => {
+test('case differences in structured festival attractions are accepted', async () => {
   const event = milan({ name: 'Pinkpop 2027' })
   event._embedded.attractions = [{ id: attractionId, name: 'Blink-182' }]
   mockEvents(() => ({ _embedded: { events: [event] }, page: { totalPages: 1 } }))
-  assert.equal((await searchTMLoop([artist])).length, 0)
+  assert.equal((await searchTMLoop([artist])).length, 1)
 })
 
 test('existing VIP policy applies after merging geographic and country results', async () => {
@@ -279,6 +281,99 @@ test('rediscovery preserves notification/calendar history and cross-provider mer
 })
 
 // Last: the production requester intentionally retains the provider cooldown.
+async function seedVerified(originalName = 'Blink 182', ids = [attractionId]) {
+  await writeJsonFile('artist-identities.json', { version: 1, artists: [{
+    id: 'verified-artist', originalName, name: artist, aliases: [], providerIds: { ticketmaster: ids },
+    status: 'verified', sources: ['manual'], candidates: []
+  }] })
+}
+
+test('verified provider IDs drive geographic, country and combined queries despite different attraction names', async () => {
+  await seedVerified()
+  const event = milan({ name: 'I-Days Milano 2027' })
+  event._embedded.attractions = [{ id: attractionId, name: 'An alternate market spelling' }]
+  mockEvents(() => ({ _embedded: { events: [event] }, page: { totalPages: 1 } }))
+  for (const mode of ['geographic', 'country', 'combined']) {
+    requests.length = 0
+    await updateSettings({ ticketmasterSearchMode: mode, ticketmasterCountries: ['IT'] })
+    assert.equal((await searchTMLoop(['Blink 182'])).length, 1)
+    assert.equal(requests.length, mode === 'combined' ? 2 : 1)
+    for (const req of requests) {
+      assert.equal(req.searchParams.get('attractionId'), attractionId)
+      assert.equal(req.searchParams.has('keyword'), false)
+    }
+  }
+})
+
+test('same canonical name with a different provider ID cannot match a verified artist', async () => {
+  await seedVerified()
+  const event = milan()
+  event._embedded.attractions = [{ id: 'unrelated-id', name: artist }]
+  mockEvents(() => ({ _embedded: { events: [event] }, page: { totalPages: 1 } }))
+  assert.equal((await searchTMLoop(['Blink 182'])).length, 0)
+})
+
+test('verified identities match normalized structured names when attraction IDs are omitted', async () => {
+  await seedVerified()
+  const event = milan({ name: 'Download Festival' })
+  event._embedded.attractions = [{ name: 'BLINK–182' }]
+  mockEvents(() => ({ _embedded: { events: [event] }, page: { totalPages: 1 } }))
+  assert.equal((await searchTMLoop(['Blink 182'])).length, 1)
+})
+
+test('only the festival day with artist evidence is accepted, even in an ID query', async () => {
+  await seedVerified()
+  const unrelatedDay = milan({ id: 'day-two', name: 'Download Festival - Sunday' })
+  unrelatedDay._embedded.attractions = [{ id: 'festival', name: 'Download Festival' }]
+  const metadataMissing = milan({ id: 'weekend-pass', name: 'Download Festival - Weekend' })
+  metadataMissing._embedded.attractions = []
+  mockEvents(() => ({ _embedded: { events: [milan({ name: 'Download Festival - Saturday' }), unrelatedDay, metadataMissing] }, page: { totalPages: 1 } }))
+  const events = await searchTMLoop(['Blink 182'])
+  assert.equal(events.length, 1)
+  assert.equal(events[0].eName, 'Download Festival - Saturday')
+})
+
+test('unresolved keyword fallback accepts a leading artist title but rejects tribute and cover shows', async () => {
+  await writeJsonFile('ticketmaster-attraction-ids.json', {})
+  mockEvents(url => {
+    if (url.pathname.includes('attractions')) return { page: { totalPages: 0 } }
+    return { _embedded: { events: ['blink-182 - Live', 'BLINK\u2013182 \u2014 Live', 'blink-182: Tribute Night', 'blink-182 Cover Band', 'Festival with blink-182']
+      .map((name, i) => { const event = milan({ id: `title-${i}`, name }); event._embedded.attractions = []; return event }) }, page: { totalPages: 1 } }
+  })
+  const events = await searchTMLoop([artist])
+  assert.deepEqual(events.map(event => event.eName), ['blink-182 - Live', 'BLINK\u2013182 \u2014 Live'])
+  assert.equal(requests[1].searchParams.get('keyword'), artist)
+})
+
+test('ambiguous resolution keeps keyword discovery but cannot confirm same-name metadata or titles', async () => {
+  await writeJsonFile('ticketmaster-attraction-ids.json', {})
+  mockEvents(url => url.pathname.includes('attractions') ?
+    { _embedded: { attractions: [{ id: 'one', name: artist }, { id: 'two', name: artist }] }, page: { totalPages: 1 } } :
+    { _embedded: { events: [milan()] }, page: { totalPages: 1 } })
+  assert.equal((await searchTMLoop([artist])).length, 0)
+  assert.equal(requests[1].searchParams.get('keyword'), artist)
+  assert.equal((await readJsonFile('artist-identities.json')).artists[0].status, 'needs_review')
+})
+
+test('multiple provider IDs are deduplicated and searched once per area', async () => {
+  await seedVerified('Blink 182', [attractionId, 'alternate-id', attractionId])
+  await searchTMLoop(['Blink 182', 'BLINK-182'])
+  assert.equal(requests.length, 1)
+  assert.equal(requests[0].searchParams.get('attractionId'), `${attractionId},alternate-id`)
+})
+
+test('cold-library resolution is capped at ten and cached misses do not repeat next run', async () => {
+  await writeJsonFile('ticketmaster-attraction-ids.json', {})
+  const names = Array.from({ length: 12 }, (_, i) => `Test artist ${i}`)
+  mockEvents(url => url.pathname.includes('attractions') ? { page: { totalPages: 0 } } : { page: { totalPages: 0 } })
+  await searchTMLoop(names)
+  assert.equal(requests.filter(r => r.pathname.includes('attractions')).length, 10)
+  assert.equal(requests.filter(r => r.pathname.includes('events')).length, 12)
+  requests.length = 0
+  await searchTMLoop(names)
+  assert.equal(requests.filter(r => r.pathname.includes('attractions')).length, 2)
+})
+
 test('quota exhaustion preserves earlier pages and stops further country queries', async () => {
   await updateSettings({ ticketmasterSearchMode: 'country', ticketmasterCountries: ['IT', 'BE'] })
   mockEvents(url => url.searchParams.get('page') === '0'

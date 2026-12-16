@@ -29,6 +29,16 @@ How these are combined is influenced by the **Combination Mode** in **Settings**
 - **Weighted Mode** (Default): Combines selected top artists lists (short term, long term, etc.) into one list, weighting recent plays more heavily than older ones while still including old favorites.
 - **Union of top lists**: Takes the top artists from each individual window (selected terms) and merges them into one deduplicated list.
 
+### Canonical artists and review
+
+The **Custom List** includes saved names and imported artist identities. Configure a Ticketmaster API key, then type at least two characters to find canonical artists with artwork and classification. Use arrow keys and Enter or click a candidate. Manual multiline entry remains available without artist lookup.
+
+Each artist retains its original name, canonical name, alternative names and independent provider IDs. **Verified** means you explicitly selected it; **Automatically matched** requires one unambiguous exact candidate. Fuzzy suggestions, including punctuation and spelling differences, require review. **Needs review** and **Unresolved** records remain available. **Review / correct** lets you select another candidate, add an alternative name, retry resolution or use manual names only. Correction replaces the previous selection unless you explicitly keep it as another listing for the same artist.
+
+**Resolve next 10** processes a bounded batch. Scheduled event searches also resolve at most ten eligible identities, using cached successes and negative/review retry windows. Verified selections are never changed automatically. Spotify imports retain their own IDs; identical names with different source IDs remain separate. Removing a saved name preserves library imports, historical identity records and event history.
+
+The additive `artist-identities.json` sidecar is migrated lazily and idempotently; existing manual lists and event history are not rewritten. Search/detail caching uses `artist-discovery-cache.json`. No extra database service is needed. See [migration and API budgets](docs/Ticketmaster-Country-Search-PR.md).
+
 ## Event Search
 
 Pick one or more sources under **Event Search > Event Search Sources**:
@@ -73,11 +83,11 @@ Settings JSON fragments (merge with your existing configuration; do not replace 
 
 To return to geographic searching, set `ticketmasterSearchMode` to `geographic`. Saved countries are retained for later use.
 
-Each distinct country adds one event query per batch of up to 25 resolved artists, plus pagination and individual keyword fallbacks. Combined mode adds the geographic queries too. Attraction IDs are resolved once per artist, cached as before, and reused across areas. Selecting the entire European preset therefore costs more requests than a few countries.
+Each distinct country adds one event query per batch of up to 25 distinct resolved attraction IDs, plus pagination and individual keyword fallbacks. Combined mode adds the geographic queries too. Artist resolution runs outside area loops with a ten-artist budget; verified identities are reused without repeated resolution. Selecting the entire European preset therefore costs more requests than a few countries. See the [10/50/100-artist request estimates](docs/Ticketmaster-Country-Search-PR.md#request-budgets-and-caches).
 
 The [Discovery API reference](https://developer.ticketmaster.com/products-and-docs/apis/discovery-api/v2/) documents `countryCode` as a single string without guaranteeing a list of countries, so Music Spider issues separate queries for each distinct country. All Ticketmaster requests share a queue in the running process, paced at four requests per second, below the documented default five per second. The documented default daily quota is 5,000 requests. HTTP 429 responses honor retry/reset headers with bounded retries; long cooldowns stop the run and report an error while preserving earlier results. Multiple app instances sharing a key must still coordinate their total usage.
 
-Dense attraction batches are split to avoid Ticketmaster's 1,000-result deep-paging ceiling. If one artist/area alone still exceeds it, accessible pages are retained and the search reports an explicit incomplete-results error. Artist matching and VIP/package filtering still apply to country results. A festival does not need the artist in its title if its attraction name exactly matches your artist; provider metadata and existing name-matching limitations can still exclude a listing.
+Dense attraction batches are split to avoid Ticketmaster's 1,000-result deep-paging ceiling. If one artist/area alone still exceeds it, accessible pages are retained and the search reports an explicit incomplete-results error. Artist matching and VIP/package filtering still apply to country results. A festival does not need the artist in its title when an embedded attraction ID or reliable normalized name establishes the appearance. Unrelated festival days and tribute artists are excluded; incomplete provider lineup metadata can still prevent discovery.
 
 ## Notifications
 
