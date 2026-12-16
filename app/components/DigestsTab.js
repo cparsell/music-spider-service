@@ -102,9 +102,11 @@ function ListPicker({
 
   return (
     <div className='bg-neutral-800 border rounded-xl border-neutral-500 p-2'>
-      <div className='flex items-center justify-between pt-3 gap-2 text-sm text-neutral-400  mb-1'>
-        <label htmlFor={id}>{label}</label>
-        <label className='flex items-center gap-1'>
+      <div className='flex items-center justify-between pt-3 gap-2 text-sm mb-1'>
+        <label className='text-neutral-200 font-bold ' htmlFor={id}>
+          {label}
+        </label>
+        <label className='flex items-center gap-1 text-neutral-400'>
           <input
             type='checkbox'
             checked={exclude}
