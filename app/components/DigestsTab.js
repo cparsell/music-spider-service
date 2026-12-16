@@ -18,7 +18,15 @@ const NEW_DIGEST = {
   name: '',
   enabled: true,
   recipient: '',
-  filters: { artists: [], cities: [], venues: [], favoritesOnly: false },
+  filters: {
+    artists: [],
+    cities: [],
+    venues: [],
+    excludeArtists: false,
+    excludeCities: false,
+    excludeVenues: false,
+    favoritesOnly: false
+  },
   trigger: { type: 'weekly', dayOfWeek: 1, dayOfMonth: 1, timeOfDay: '09:00' },
   skipIfEmpty: true
 }
@@ -50,18 +58,19 @@ function describeSchedule({ type, dayOfWeek, dayOfMonth, timeOfDay }) {
   return `${DAYS[dayOfWeek]}s at ${timeOfDay}`
 }
 
-function describeFilters({ artists, cities, venues, favoritesOnly }) {
-  const parts = [artists, cities, venues]
-    .filter(list => list.length > 0)
-    .map(list => list.join(' or '))
-  if (favoritesOnly) parts.push('favorites only')
+function describeFilters(filters) {
+  const parts = LIST_FILTERS.filter(([key]) => filters[key].length > 0).map(
+    ([key, , excludeKey]) =>
+      `${filters[excludeKey] ? 'not ' : ''}${filters[key].join(' or ')}`
+  )
+  if (filters.favoritesOnly) parts.push('favorites only')
   return parts.join(' · ') || 'All upcoming events'
 }
 
 const LIST_FILTERS = [
-  ['artists', 'Artists'],
-  ['cities', 'Cities'],
-  ['venues', 'Venues']
+  ['artists', 'Artists', 'excludeArtists'],
+  ['cities', 'Cities', 'excludeCities'],
+  ['venues', 'Venues', 'excludeVenues']
 ]
 const NO_PENDING = { artists: '', cities: '', venues: '' }
 
@@ -82,7 +91,9 @@ function ListPicker({
   options,
   onChange,
   text,
-  onTextChange
+  onTextChange,
+  exclude,
+  onExcludeChange
 }) {
   const add = () => {
     onTextChange('')
@@ -90,10 +101,19 @@ function ListPicker({
   }
 
   return (
-    <div>
-      <label htmlFor={id} className='block text-sm text-neutral-400 mb-1'>
-        {label}
-      </label>
+    <div className='bg-neutral-800 border rounded-xl border-neutral-500 p-2'>
+      <div className='flex items-center justify-between pt-3 gap-2 text-sm text-neutral-400  mb-1'>
+        <label htmlFor={id}>{label}</label>
+        <label className='flex items-center gap-1'>
+          <input
+            type='checkbox'
+            checked={exclude}
+            onChange={e => onExcludeChange(e.target.checked)}
+            aria-label={`Exclude these ${label.toLowerCase()}`}
+          />
+          Exclude these
+        </label>
+      </div>
       {values.length > 0 && (
         <ul className='flex flex-wrap gap-1 mb-1'>
           {values.map(v => (
@@ -226,9 +246,10 @@ function DigestForm({ initial, options, onSave, onCancel, saving }) {
         <legend className='font-bold mb-1'>Which events</legend>
         <p className='text-sm text-neutral-500'>
           An event has to match every filter you fill in, and any one value
-          within it. Leave them all empty to include everything.
+          within it. A filter set to exclude drops events matching any of its
+          values. Leave them all empty to include everything.
         </p>
-        {LIST_FILTERS.map(([key, label]) => (
+        {LIST_FILTERS.map(([key, label, excludeKey]) => (
           <ListPicker
             key={key}
             id={`digest-${key}`}
@@ -238,6 +259,8 @@ function DigestForm({ initial, options, onSave, onCancel, saving }) {
             onChange={values => setFilter({ [key]: values })}
             text={pending[key]}
             onTextChange={text => setPending(p => ({ ...p, [key]: text }))}
+            exclude={!!filters[excludeKey]}
+            onExcludeChange={checked => setFilter({ [excludeKey]: checked })}
           />
         ))}
         <label className='flex items-center gap-2 text-sm'>
