@@ -31,10 +31,10 @@ export async function GET() {
       ),
       venues: unique(events.map(e => e.venue)),
       emailReady: !!(config.smtpHost || googleTokens),
-      defaultRecipient:
-        (config.smtpHost && config.smtpRecipient) ||
-        config.googleEmailRecipient ||
-        ''
+      recipients: {
+        smtp: (config.smtpHost && config.smtpRecipient) || '',
+        gmail: config.googleEmailRecipient || ''
+      }
     })
   } catch (err) {
     return Response.json({ error: err.message }, { status: 500 })
