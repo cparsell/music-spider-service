@@ -928,25 +928,24 @@ export default function EventsTab() {
                     </td>
                     {i === 0 && (
                       <>
-                        <td
-                          rowSpan={rowCount}
-                          className='py-2 grid grid-cols-[repeat(auto-fill,minmax(40px,1fr))]'
-                        >
-                          <button
-                            onClick={() => deleteEvent(event.id)}
-                            className='text-sm px-2 py-0.5  text-red-600 hover:underline cursor-pointer'
-                          >
-                            delete
-                          </button>
-                          <button
-                            onClick={() =>
-                              deleteEvent(event.id, { ignore: true })
-                            }
-                            title='Delete and exclude from future searches'
-                            className='text-sm px-2 py-0.5  text-red-600 hover:underline cursor-pointer'
-                          >
-                            ignore
-                          </button>
+                        <td rowSpan={rowCount} className='py-2'>
+                          <div className='grid grid-cols-[repeat(auto-fill,minmax(40px,1fr))]'>
+                            <button
+                              onClick={() => deleteEvent(event.id)}
+                              className='text-sm px-2 py-0.5  text-red-600 hover:underline cursor-pointer'
+                            >
+                              delete
+                            </button>
+                            <button
+                              onClick={() =>
+                                deleteEvent(event.id, { ignore: true })
+                              }
+                              title='Delete and exclude from future searches'
+                              className='text-sm px-2 py-0.5  text-red-600 hover:underline cursor-pointer'
+                            >
+                              ignore
+                            </button>
+                          </div>
                         </td>
                       </>
                     )}
