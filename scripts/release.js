@@ -73,10 +73,13 @@ function setVersion(newVersion) {
   // --package-lock-only` - that re-resolves the whole dependency tree and
   // produces unrelated churn (see git history for why this was reverted once
   // already).
+  // Only the first two matches are ours (top-level and packages[""]); any
+  // later match is a dependency that happens to share the version number.
   const lockRaw = readFileSync("package-lock.json", "utf8");
+  let replaced = 0;
   const updatedLock = lockRaw.replace(
     new RegExp(`"version": "${oldVersion}"`, "g"),
-    `"version": "${newVersion}"`,
+    (match) => (replaced++ < 2 ? `"version": "${newVersion}"` : match),
   );
   writeFileSync("package-lock.json", updatedLock);
 
