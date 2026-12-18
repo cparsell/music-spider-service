@@ -298,6 +298,17 @@ function pickLargestImage(images) {
  * @param {array} artistsArr
  * @returns {array} eventsArr
  */
+// Pending identities may match their original source name, but never
+// unverified aliases. Ambiguous synthetic identities (without a record ID)
+// must not fall back to name matching: homonyms need explicit review.
+function safeArtistNames(artist) {
+  const identity = artist.identity
+  if (!identity) return [artist.originalName]
+  if (!identity.id && identity.status === 'needs_review') return []
+  if (identity.status === 'needs_review') return [artist.originalName]
+  return identityNames(identity)
+}
+
 function parseEvents(data, searchArtists) {
   const eventsArr = []
   if (!data || data.length === 0) return eventsArr
@@ -313,8 +324,7 @@ function parseEvents(data, searchArtists) {
       if (attraction.id && ids.includes(attraction.id)) return true
       // A conflicting provider ID must not be rescued by a same-name match.
       if (attraction.id && ids.length) return false
-      if (identity?.status === 'needs_review') return false
-      const names = identity ? identityNames(identity) : [artist.originalName]
+      const names = safeArtistNames(artist)
       if (isTributeName(attraction.name) && !names.some(isTributeName)) return false
       return names.some(name => normalizeArtistName(name) === normalizeArtistName(attraction.name))
     }))
@@ -326,7 +336,7 @@ function parseEvents(data, searchArtists) {
       // ("UNKLE", "UNKLE - Live"), not just contained somewhere in it.
       const titleArtist =
         attractions.length === 0 && !isTributeName(item.name) && findArtistInTitle(item.name,
-          searchArtists.filter(a => a.identity?.status !== 'needs_review').flatMap(a => a.identity ? identityNames(a.identity) : [a.originalName]))
+          searchArtists.flatMap(safeArtistNames))
       if (!titleArtist) {
         console.debug(`[Ticketmaster] Filtered ${item.id || item.name}: no matching attraction or title`)
         return
@@ -344,10 +354,9 @@ function parseEvents(data, searchArtists) {
     let date
     const start = item.dates?.start || {}
     if (start.dateTime) date = new Date(start.dateTime)
-    else if (start.localTime)
-      date = new Date(`${start.localDate} ${start.localTime}`)
-    else if (start.dateTime) date = new Date(start.dateTime)
-    else if (start.localDate) date = new Date(start.localDate)
+    else if (start.localDate && start.localTime)
+      date = new Date(`${start.localDate}T${start.localTime}Z`)
+    else if (start.localDate) date = new Date(`${start.localDate}T12:00:00Z`)
     if (!date || isNaN(date)) {
       console.debug(`[Ticketmaster] Filtered ${item.id || item.name}: missing or invalid event date`)
       return
