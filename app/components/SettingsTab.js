@@ -62,16 +62,6 @@ const EVENT_SEARCH_SOURCE_OPTIONS = [
   { value: 'jambase', label: 'JamBase' }
 ]
 
-const DAYS_OF_WEEK = [
-  { value: 0, label: 'Sunday' },
-  { value: 1, label: 'Monday' },
-  { value: 2, label: 'Tuesday' },
-  { value: 3, label: 'Wednesday' },
-  { value: 4, label: 'Thursday' },
-  { value: 5, label: 'Friday' },
-  { value: 6, label: 'Saturday' }
-]
-
 const COMBINED_MODES = [
   {
     value: 'weighted',
@@ -194,7 +184,7 @@ const SECTIONS = [
   {
     title: 'SMTP Email',
     description:
-      "Send a weekly event digest through your own mail provider. Use STARTTLS for the standard submission port (usually 587), or Implicit TLS (SSL) for a port that expects an encrypted connection from the start (usually 465) - check your provider's docs if unsure.",
+      "Send email digests through your own mail provider; choose what to send and when in the Digests tab. Use STARTTLS for the standard submission port (usually 587), or Implicit TLS (SSL) for a port that expects an encrypted connection from the start (usually 465) - check your provider's docs if unsure.",
     fields: [
       { key: 'smtpHost', label: 'SMTP Host', type: 'text' },
       { key: 'smtpPort', label: 'Port', type: 'number' },
@@ -216,7 +206,7 @@ const SECTIONS = [
   {
     title: 'Google OAuth (Email & Calendar)',
     description:
-      'Lets Music Spider send event emails and/or add events to Google Calendar via a directly-connected Google account. In the Google Cloud Console, create/select a project, enable the Gmail API and/or Calendar API, then create an OAuth 2.0 Client ID (type: Web application) and add the Redirect URI below as an authorized redirect URI. Enter the Client ID/Secret below, then click "Connect Google Account." Note this requires an HTTPS connection to the redirect URI once accessed from anywhere other than 127.0.0.1/localhost.',
+      'Lets Music Spider send email digests (set up in the Digests tab) and/or add events to Google Calendar via a directly-connected Google account. In the Google Cloud Console, create/select a project, enable the Gmail API and/or Calendar API, then create an OAuth 2.0 Client ID (type: Web application) and add the Redirect URI below as an authorized redirect URI. Enter the Client ID/Secret below, then click "Connect Google Account." Note this requires an HTTPS connection to the redirect URI once accessed from anywhere other than 127.0.0.1/localhost.',
 
     fields: [
       { key: 'googleClientId', label: 'Google Client ID', type: 'text' },
@@ -1523,24 +1513,6 @@ export default function SettingsTab({ isConfigured }) {
       )}
       {section.title === 'SMTP Email' && (
         <>
-          <label className='flex items-center gap-2 text-sm mt-1'>
-            <input
-              type='checkbox'
-              checked={form.smtpWeeklyEnabled}
-              onChange={e => updateField('smtpWeeklyEnabled', e.target.checked)}
-            />
-            Send a weekly email digest via SMTP
-          </label>
-          <label className='flex items-center gap-2 text-sm mt-1'>
-            <input
-              type='checkbox'
-              checked={form.smtpNewEventsEnabled}
-              onChange={e =>
-                updateField('smtpNewEventsEnabled', e.target.checked)
-              }
-            />
-            Send an email via SMTP when new events are found
-          </label>
           <SmtpTest />
         </>
       )}
@@ -1559,53 +1531,6 @@ export default function SettingsTab({ isConfigured }) {
             redirectUri={form.googleRedirectUri}
             calendarSyncEnabled={form.googleCalendarSyncEnabled}
           />
-          <label className='flex items-center gap-2 text-sm mt-3'>
-            <input
-              type='checkbox'
-              checked={form.googleWeeklyEmailEnabled}
-              onChange={e =>
-                updateField('googleWeeklyEmailEnabled', e.target.checked)
-              }
-            />
-            Send a weekly email digest of upcoming events
-          </label>
-          <label className='flex items-center gap-2 text-sm mt-3'>
-            <input
-              type='checkbox'
-              checked={form.googleNewEventsEmailEnabled}
-              onChange={e =>
-                updateField('googleNewEventsEmailEnabled', e.target.checked)
-              }
-            />
-            Send an email regarding new events when they are found
-          </label>
-          {form.googleWeeklyEmailEnabled && (
-            <div className='flex items-center gap-2 mt-2 ml-6 text-sm text-neutral-200'>
-              <span>Every</span>
-              <select
-                value={form.weeklyEmailDayOfWeek ?? 1}
-                onChange={e =>
-                  updateField('weeklyEmailDayOfWeek', e.target.value, 'number')
-                }
-                className='border border-neutral-600 rounded px-2 py-1 text-neutral-100'
-              >
-                {DAYS_OF_WEEK.map(d => (
-                  <option key={d.value} value={d.value}>
-                    {d.label}
-                  </option>
-                ))}
-              </select>
-              <span>at</span>
-              <input
-                type='time'
-                value={form.weeklyEmailTimeOfDay ?? '09:00'}
-                onChange={e =>
-                  updateField('weeklyEmailTimeOfDay', e.target.value)
-                }
-                className='border border-neutral-600 rounded px-2 py-1 text-neutral-100'
-              />
-            </div>
-          )}
           <label className='flex items-center gap-2 text-sm mt-1'>
             <input
               type='checkbox'

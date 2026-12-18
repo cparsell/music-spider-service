@@ -1,6 +1,6 @@
 'use client'
 import { formatAddress, uniqueTicketLinks, countryLabel, formatEventDate } from '../../lib/eventPresentation.js'
-import { useState, useEffect, useRef, Fragment } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import StatusBar from './StatusBar'
 import TabLayout from './TabLayout'
 import { getSalePhase } from '../../lib/salePhase'
@@ -784,106 +784,103 @@ export default function EventsTab() {
               </tr>
             </thead>
             <tbody>
-              {listEvents.map(event => (
-                <tr
-                  key={event.id}
-                  className={`border-b border-neutral-700 last:border-0 align-top ${
-                    event.favorite ? 'bg-yellow-300/10' : ''
-                  }`}
-                >
-                  <td className='py-2 pr-4'>
-                    {event.image && (
-                      <img
-                        src={event.image}
-                        alt=''
-                        className='w-33 rounded object-contain'
-                      />
-                    )}
-                  </td>
-                  <td className='py-2 pr-4 font-semibold'>
-                    <div className='flex items-center gap-2'>
-                      <span className=''>
-                        <button
-                          type='button'
-                          onClick={e => {
-                            e.stopPropagation()
-                            toggleFavorite(event.id)
-                          }}
-                          title={
-                            event.favorite ? 'Remove favorite' : 'Favorite'
-                          }
-                          aria-label={
-                            event.favorite ? 'Remove favorite' : 'Favorite'
-                          }
-                          aria-pressed={!!event.favorite}
-                          className={` cursor-pointer drop-shadow-[0_1.5px_1px_rgba(0,0,0,0.8)] ${
-                            event.favorite
-                              ? 'text-yellow-300'
-                              : 'text-neutral-200 hover:text-yellow-300'
-                          }`}
-                        >
-                          <StarIcon filled={event.favorite} className={''} />
-                        </button>
-                      </span>
-                      {event.eName}
-                      {event.isNew && (
-                        <span className='rounded-full ml-auto bg-yellow-300 text-neutral-800 text-xs font-semibold px-2 py-0.5'>
-                          New
-                        </span>
-                      )}
-                      {event.source === 'manual' && <CustomBadge />}
-                    </div>
-                  </td>
-                  <td className='py-2 pr-4'>
-                    {event.venue}
-                    {(event.address || countryLabel(event)) && (
-                      <div className='text-xs text-neutral-500'>
-                        {formatAddress(event.address, countryLabel(event))}
-                      </div>
-                    )}
-                  </td>
-                  <td className='py-2 pr-4'>
-                    {renderActs(
-                      event.actsList,
-                      event.festivalEdition ? 'See individual dates' : event.actsDisplay || event.acts?.join(', ') || ''
-                    )}
-                  </td>
-                  <td className='py-2 pr-4 text-sm'>
-                    <div className='grid grid-cols-[max-content_1fr] items-start gap-x-6 gap-y-3'>
-                      {event.dates?.map(d => (
-                        <Fragment key={d.date}>
-                          <span className='flex items-center gap-1.5 whitespace-nowrap'>
-                            {formatEventDate(d)}{event.festivalEdition && d.acts?.length ? ` ? ${d.acts.join(', ')}` : ''}
-
-                            {(calendarAvailable || caldavAvailable) && (
-                              <CalendarButton
-                                googleAvailable={calendarAvailable}
-                                googleAdded={!!d.calendarEventId}
-                                caldavAvailable={caldavAvailable}
-                                caldavAdded={!!d.caldavEventId}
-                                syncing={syncingDates.has(
-                                  `${event.id}:${d.date}`
-                                )}
-                                onClick={() =>
-                                  addEventToCalendar(event.id, d.date)
-                                }
-                              />
-                            )}
-                            {d.isNew && (
-                              <span className='rounded-full bg-yellow-300 text-neutral-800 text-[10px] font-semibold px-1.5 py-0.5 text-shadow-none'>
+              {listEvents.map(event => {
+                const dateRows = event.dates?.length ? event.dates : [null]
+                const rowCount = dateRows.length
+                return dateRows.map((d, i) => (
+                  <tr
+                    key={`${event.id}:${d?.date ?? i}`}
+                    className={`align-top ${
+                      i === rowCount - 1
+                        ? 'border-b border-neutral-700 last:border-0'
+                        : ''
+                    } ${event.favorite ? 'bg-yellow-300/10' : ''}`}
+                  >
+                    {i === 0 && (
+                      <>
+                        <td rowSpan={rowCount} className='py-2 pr-4'>
+                          {event.image && (
+                            <img
+                              src={event.image}
+                              alt=''
+                              className='w-33 rounded object-contain'
+                            />
+                          )}
+                        </td>
+                        <td rowSpan={rowCount} className='py-2 pr-4 font-semibold'>
+                          <div className='flex items-center gap-2'>
+                            <button
+                              type='button'
+                              onClick={e => {
+                                e.stopPropagation()
+                                toggleFavorite(event.id)
+                              }}
+                              title={event.favorite ? 'Remove favorite' : 'Favorite'}
+                              aria-label={event.favorite ? 'Remove favorite' : 'Favorite'}
+                              aria-pressed={!!event.favorite}
+                              className={`cursor-pointer drop-shadow-[0_1.5px_1px_rgba(0,0,0,0.8)] ${
+                                event.favorite
+                                  ? 'text-yellow-300'
+                                  : 'text-neutral-200 hover:text-yellow-300'
+                              }`}
+                            >
+                              <StarIcon filled={event.favorite} className={''} />
+                            </button>
+                            {event.eName}
+                            {event.isNew && (
+                              <span className='rounded-full ml-auto bg-yellow-300 text-neutral-800 text-xs font-semibold px-2 py-0.5'>
                                 New
                               </span>
                             )}
-                          </span>
-
-                        </Fragment>
-                      ))}
-                    </div>
-                  </td>
-                  <td className='py-2 pr-4 text-sm whitespace-nowrap'>
-                    <div className='flex flex-col gap-1 '>
-                      {event.dates?.map(d =>
-                        uniqueTicketLinks(d.urls).map(u => (
+                            {event.source === 'manual' && <CustomBadge />}
+                          </div>
+                        </td>
+                        <td rowSpan={rowCount} className='py-2 pr-4'>
+                          {event.venue}
+                          {(event.address || countryLabel(event)) && (
+                            <div className='text-xs text-neutral-500'>
+                              {formatAddress(event.address, countryLabel(event))}
+                            </div>
+                          )}
+                        </td>
+                        <td rowSpan={rowCount} className='py-2 pr-4'>
+                          {renderActs(
+                            event.actsList,
+                            event.festivalEdition
+                              ? 'See individual dates'
+                              : event.actsDisplay || event.acts?.join(', ') || ''
+                          )}
+                        </td>
+                      </>
+                    )}
+                    <td className='py-2 pr-4 text-sm'>
+                      {d && (
+                        <div className='flex flex-wrap items-center gap-1.5'>
+                          <span className='whitespace-nowrap'>{formatEventDate(d)}</span>
+                          {event.festivalEdition && d.acts?.length > 0 && (
+                            <span className='text-neutral-300'>— {d.acts.join(', ')}</span>
+                          )}
+                          {(calendarAvailable || caldavAvailable) && (
+                            <CalendarButton
+                              googleAvailable={calendarAvailable}
+                              googleAdded={!!d.calendarEventId}
+                              caldavAvailable={caldavAvailable}
+                              caldavAdded={!!d.caldavEventId}
+                              syncing={syncingDates.has(`${event.id}:${d.date}`)}
+                              onClick={() => addEventToCalendar(event.id, d.date)}
+                            />
+                          )}
+                          {d.isNew && (
+                            <span className='rounded-full bg-yellow-300 text-neutral-800 text-[10px] font-semibold px-1.5 py-0.5 text-shadow-none'>
+                              New
+                            </span>
+                          )}
+                        </div>
+                      )}
+                    </td>
+                    <td className='py-2 pr-4 text-sm'>
+                      <div className='flex flex-col gap-1 whitespace-nowrap'>
+                        {uniqueTicketLinks(d?.urls).map(u => (
                           <a
                             key={u.url}
                             href={u.url}
@@ -891,30 +888,37 @@ export default function EventsTab() {
                             rel='noreferrer'
                             className='text-blue-600 hover:underline'
                           >
-                            {u.name}{event.festivalEdition && u.acts?.length ? ` ? ${u.acts.join(', ')}` : ''}
+                            {u.name}
+                            {event.festivalEdition && u.acts?.length > 0
+                              ? ` — ${u.acts.join(', ')}`
+                              : ''}
                             <StatusBadge status={u.status} sales={u.sales} />
                           </a>
-                        ))
-                      )}
-                    </div>
-                  </td>
-                  <td className='py-2 grid grid-cols-[repeat(auto-fill,minmax(40px,1fr))]'>
-                    <button
-                      onClick={() => deleteEvent(event.id)}
-                      className='text-sm px-2 py-0.5  text-red-600 hover:underline cursor-pointer'
-                    >
-                      delete
-                    </button>
-                    <button
-                      onClick={() => deleteEvent(event.id, { ignore: true })}
-                      title='Delete and exclude from future searches'
-                      className='text-sm px-2 py-0.5  text-red-600 hover:underline cursor-pointer'
-                    >
-                      ignore
-                    </button>
-                  </td>
-                </tr>
-              ))}
+                        ))}
+                      </div>
+                    </td>
+                    {i === 0 && (
+                      <td rowSpan={rowCount} className='py-2'>
+                        <div className='grid grid-cols-[repeat(auto-fill,minmax(40px,1fr))]'>
+                          <button
+                            onClick={() => deleteEvent(event.id)}
+                            className='text-sm px-2 py-0.5 text-red-600 hover:underline cursor-pointer'
+                          >
+                            delete
+                          </button>
+                          <button
+                            onClick={() => deleteEvent(event.id, { ignore: true })}
+                            title='Delete and exclude from future searches'
+                            className='text-sm px-2 py-0.5 text-red-600 hover:underline cursor-pointer'
+                          >
+                            ignore
+                          </button>
+                        </div>
+                      </td>
+                    )}
+                  </tr>
+                ))
+              })}
             </tbody>
           </table>
         ) : (
@@ -1056,7 +1060,7 @@ export default function EventsTab() {
                                 rel='noreferrer'
                                 className='text-blue-300 hover:underline whitespace-nowrap'
                               >
-                                {u.name}{event.festivalEdition && u.acts?.length ? ` ? ${u.acts.join(', ')}` : ''}
+                                {u.name}{event.festivalEdition && u.acts?.length ? ` — ${u.acts.join(', ')}` : ''}
                                 <StatusBadge
                                   status={u.status}
                                   sales={u.sales}

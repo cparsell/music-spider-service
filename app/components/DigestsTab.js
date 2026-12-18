@@ -18,6 +18,7 @@ const NEW_DIGEST = {
   name: '',
   enabled: true,
   recipient: '',
+  method: 'auto',
   filters: {
     artists: [],
     cities: [],
@@ -48,6 +49,8 @@ async function request(url, method = 'GET', body) {
   if (!res.ok) throw new Error(data.error || 'Request failed')
   return data
 }
+
+const METHOD_NAMES = { smtp: 'SMTP', gmail: 'Google' }
 
 function describeSchedule({ type, dayOfWeek, dayOfMonth, timeOfDay }) {
   if (type === 'on-new') return 'When new events are found'
@@ -223,6 +226,9 @@ function DigestForm({ initial, options, onSave, onCancel, saving }) {
     setForm(f => ({ ...f, trigger: { ...f.trigger, ...patch } }))
   const { trigger, filters } = form
   const onNew = trigger.type === 'on-new'
+  const method = form.method ?? 'auto'
+  const { smtp, gmail } = options?.recipients ?? {}
+  const settingsRecipient = { auto: smtp || gmail, smtp, gmail }[method]
 
   return (
     <form
@@ -332,7 +338,26 @@ function DigestForm({ initial, options, onSave, onCancel, saving }) {
             </>
           )}
         </div>
+        {onNew && (
+          <p className='text-sm text-neutral-500 mt-1'>
+            The automatic email lists only newly found events. Preview and Send
+            now show all matching upcoming events.
+          </p>
+        )}
       </fieldset>
+
+      <label className='flex flex-col gap-1'>
+        <span className='text-sm text-neutral-400'>Send via</span>
+        <select
+          value={method}
+          onChange={e => set({ method: e.target.value })}
+          className={inputClass}
+        >
+          <option value='auto'>Automatic (SMTP if set up, else Google)</option>
+          <option value='smtp'>SMTP</option>
+          <option value='gmail'>Google</option>
+        </select>
+      </label>
 
       <label className='flex flex-col gap-1'>
         <span className='text-sm text-neutral-400'>Send to</span>
@@ -341,8 +366,8 @@ function DigestForm({ initial, options, onSave, onCancel, saving }) {
           value={form.recipient}
           onChange={e => set({ recipient: e.target.value })}
           placeholder={
-            options?.defaultRecipient
-              ? `${options.defaultRecipient} (from Settings)`
+            settingsRecipient
+              ? `${settingsRecipient} (from Settings)`
               : 'name@example.com'
           }
           className={inputClass}
@@ -490,7 +515,7 @@ export default function DigestsTab() {
 
   return (
     <TabLayout
-      description='Email digests limited to the artists, cities or venues you choose, sent on a schedule or when a search finds new events. These are separate from the weekly and new-event emails in Settings.'
+      description='Email digests of all upcoming events, or only the artists, cities or venues you choose, sent on a schedule or when a search finds new events.'
       controls={
         !editing && (
           <button
@@ -539,6 +564,7 @@ export default function DigestsTab() {
                 <p className='text-sm text-neutral-500'>
                   {describeSchedule(d.trigger)}
                   {d.recipient && ` · to ${d.recipient}`}
+                  {METHOD_NAMES[d.method] && ` · via ${METHOD_NAMES[d.method]}`}
                 </p>
               </div>
               <label className='flex items-center gap-1 text-sm text-neutral-300'>
