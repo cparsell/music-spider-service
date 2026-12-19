@@ -13,9 +13,10 @@ The only two ticket APIs (currently) free and available ot use are Ticketmaster 
 ### Features
 
 - **Top Artists tracking:** from Tautulli, Spotify, both, or manual-only (no API fetching); ranks your top artists in short term, medium term, and long-term windows; optional scheduled auto-refresh
-- **Custom list:** manually pin artists to always include
+- **Custom list:** select canonical Ticketmaster artists with artwork and autocomplete, review uncertain matches, or pin names manually; original names and aliases remain available
 - **Ignore list:** exclude specific artists from top-artists and event search entirely (e.g. artists who are not alive, not touring, or you're just not going to see them live)
 - **Event search:** Ticketmaster, Resident Advisor and/or JamBase matched against your list of artists - schedule weekly event searches to update the list or start the search manually
+- **Ticketmaster search areas:** geographic radius, selected countries worldwide, or both; country searches also find venues with missing or zero coordinates. Includes a supported European countries preset with the UK. [Configuration](Setup-Configuration.md#ticketmaster-country-search).
 - **Events UI:** Peruse the discovered events in card and list views, sortable columns, per-event delete/ignore. Status of events is included if tickets are listed as `offsale`, `canceled`, `postponed`, or `rescheduled`). Dates of a presale are included as well.
 - **Notifications:**
   - Email digests - all events or filtered by artist, city or venue; daily, weekly, monthly, or when new events are discovered

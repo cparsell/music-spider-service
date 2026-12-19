@@ -1,20 +1,20 @@
+import { formatAddress, festivalEdition } from '../../../../lib/eventPresentation.js'
 import {
-  sleep,
   chunkArray,
   arrayRemoveDupes,
-  stringSimilarity,
   formatLogDate
-} from '@/lib/common.js'
-import { getResolvedConfig } from '@/lib/settings.js'
-import { isCancelRequested } from '@/lib/searchProgress.js'
+} from '../../../../lib/common.js'
+import { getResolvedConfig } from '../../../../lib/settings.js'
+import { isCancelRequested } from '../../../../lib/searchProgress.js'
+import { validateTicketmasterSearch } from '../../../../lib/ticketmasterCountries.js'
+import { requestTicketmaster } from '../../../../lib/ticketmasterRequest.js'
 import {
-  getCachedAttractionId,
-  setCachedAttractionId
-} from '@/lib/attractionIdCache.js'
+  getCachedAttractionId
+} from '../../../../lib/attractionIdCache.js'
+import { getArtistIdentities, registerArtists, searchIdentityForName, identityNames, resolveArtist } from '../../../../lib/artistIdentities.js'
+import { normalizeArtistName, isTributeName } from '../../../../lib/artistIdentityNames.js'
 
 const TICKETMASTER_URL = 'https://app.ticketmaster.com/discovery/v2/events.json'
-const ATTRACTIONS_URL =
-  'https://app.ticketmaster.com/discovery/v2/attractions.json'
 
 // How many resolved attraction IDs to pack into a single events.json
 // request's `attractionId=id1,id2,...` list. Keeps the query well under
@@ -24,9 +24,9 @@ const ATTRACTION_IDS_PER_REQUEST = 25
 // A batched search returns way more events per request than a single-artist
 // keyword search did, so page in bigger chunks (500 is Ticketmaster's max).
 const EVENT_PAGE_SIZE = 200
-// How confident an attraction-search result's name has to be (via
-// stringSimilarity) to accept it as a match when there's no exact name hit.
-const ATTRACTION_MATCH_THRESHOLD = 0.9
+// Limit cold-library resolution work per run. Deferred names retain keyword
+// search; the management screen can resolve further batches explicitly.
+const MAX_RESOLUTIONS_PER_RUN = 10
 
 // Ticketmaster defaults to an English-only locale, which silently drops every
 // event whose content is only published in another language - e.g. Placebo's
@@ -136,12 +136,11 @@ const parseLatLongList = raw => {
  * Ticketmaster's `keyword` param only takes one string, so per-artist
  * keyword search used to mean one request per artist. Its `attractionId`
  * param, though, takes a comma-separated list and ORs them together - so
- * artists are first resolved to their Ticketmaster attraction ID (cached to
- * disk in lib/attractionIdCache.js, since an artist's ID never changes) and
- * then searched in batches of many artists per request. Any artist that
- * can't be resolved to an attraction ID falls back to the old per-keyword
- * search, so nothing is silently dropped.
- * Any events returned that contain the artist's name are added to the results
+ * canonical identities supply verified or unambiguous exact attraction IDs,
+ * then search in batches. Unresolved names retain per-keyword discovery;
+ * uncertain suggestions require review before name-only results can match.
+ * Event matching uses provider IDs first, then strict structured names or a
+ * conservative leading-title fallback when attraction metadata is absent.
  * API Docs: https://developer.ticketmaster.com/products-and-docs/apis/getting-started/
  * API Explorer: https://developer.ticketmaster.com/api-explorer/v2/
  * Reference: https://developer.ticketmaster.com/products-and-docs/apis/discovery-api/v2/#search-events-v2
@@ -157,26 +156,56 @@ export const searchTMLoop = async (artistsArr, onProgress, onError) => {
   const radius = resolved.radius
   const units = resolved.units
   const locations = parseLatLongList(resolved.latLong)
-  const latlongList = locations.length > 0 ? locations : ['']
   const includePackages = !!resolved.includeTicketPackages
 
   let results = []
   try {
+    const { mode, countries } = validateTicketmasterSearch(resolved)
+    const areas = []
+    if (mode !== 'country') {
+      for (const latlong of new Set(locations.length ? locations : [''])) {
+        areas.push({ latlong, radius, units })
+      }
+    }
+    if (mode !== 'geographic') {
+      for (const countryCode of countries) areas.push({ countryCode })
+    }
+    console.info(`[Ticketmaster] ${mode} search: ${artistsArr.length} artists, ${areas.length} areas`)
     const resolvedAttractionIds = []
     const unresolvedArtists = []
+    let identities = await registerArtists(artistsArr, 'search')
+    let lookups = 0
+    let deferred = 0
     for (let i = 0; i < artistsArr.length; i++) {
       if (isCancelRequested()) break
       const name = artistsArr[i]
-      let attractionId = await getCachedAttractionId(name)
-      if (attractionId === undefined) {
-        attractionId = await resolveAttractionId(name, apiKey)
-        await setCachedAttractionId(name, attractionId)
-        await sleep(180)
+      let identity = searchIdentityForName(identities, name)
+      // Old cache entries were accepted using fuzzy names. They remain query
+      // hints only, never verified identity evidence in the event matcher.
+      const legacyHint = await getCachedAttractionId(name)
+      if (identity?.id && identity.status !== 'verified' && !identity.manualOnly &&
+          !(identity.retryAt > Date.now()) && (legacyHint === undefined || identity.checkedAt) && lookups < MAX_RESOLUTIONS_PER_RUN) {
+        lookups++
+        try {
+          identity = await resolveArtist(identity.id, apiKey)
+        } catch (err) {
+          if (err.stopRun) throw err
+          // A temporary lookup failure is not a cached negative match.
+          console.error(`[Ticketmaster] Attraction lookup failed for ${name}: ${err.message}`)
+          onError?.(err)
+        }
+      } else if (identity && !identity.checkedAt && legacyHint === undefined && !identity.manualOnly) {
+        deferred++
       }
-      if (attractionId) resolvedAttractionIds.push(attractionId)
+      const ids = identity?.providerIds.ticketmaster || []
+      if (ids.length) resolvedAttractionIds.push(...ids)
+      else if (legacyHint && identity?.status === 'unresolved' && !identity.manualOnly) resolvedAttractionIds.push(legacyHint)
       else unresolvedArtists.push(name)
       onProgress?.(i + 1, artistsArr.length, 'resolve')
     }
+    identities = await getArtistIdentities()
+    const searchArtists = artistsArr.map(name => ({ originalName: name, identity: searchIdentityForName(identities, name) }))
+    if (deferred) console.info(`[Ticketmaster] ${deferred} artist resolutions deferred by the per-run budget; keyword search retained. Use Custom List to resolve more.`)
 
     const attractionIdChunks = chunkArray(
       arrayRemoveDupes(resolvedAttractionIds),
@@ -186,38 +215,58 @@ export const searchTMLoop = async (artistsArr, onProgress, onError) => {
     // One unit per search request group (a batch of IDs, or one unresolved
     // artist) per location - the bulk of the run, so it gets its own progress.
     const searchUnits =
-      latlongList.length *
+      areas.length *
       (attractionIdChunks.length + unresolvedArtists.length)
     let searchesDone = 0
-    for (const latlong of latlongList) {
-      if (isCancelRequested()) break
-      const locationConfig = { apiKey, latlong, radius, units, onError }
+    let stopped = false
+    const seenIds = new Set()
+    let duplicateCount = 0
+    const accept = data => {
+      const unique = data.filter(event => {
+        if (!event.id) return true
+        if (seenIds.has(event.id)) {
+          duplicateCount++
+          return false
+        }
+        seenIds.add(event.id)
+        return true
+      })
+      results.push(...parseEvents(unique, searchArtists))
+    }
+    for (const area of areas) {
+      if (isCancelRequested() || stopped) break
+      const label = area.countryCode ? `country ${area.countryCode}`
+        : `geographic ${area.latlong || '(unbounded)'} radius ${radius} ${units}`
+      console.info(`[Ticketmaster] Searching ${label}`)
+      const locationConfig = {
+        apiKey, ...area, onError,
+        onStop: () => { stopped = true },
+        shouldStop: () => stopped
+      }
 
       for (const chunk of attractionIdChunks) {
-        if (isCancelRequested()) break
+        if (isCancelRequested() || stopped) break
         const data = await tmSearchByAttractionIds(chunk, locationConfig)
-        results.push(...parseEvents(data, artistsArr))
+        accept(data)
         onProgress?.(++searchesDone, searchUnits, 'search')
-        await sleep(180)
       }
 
       for (const name of unresolvedArtists) {
-        if (isCancelRequested()) break
+        if (isCancelRequested() || stopped) break
         const data = await tmSearch(name, locationConfig)
-        results.push(...parseEvents(data, artistsArr))
+        accept(data)
         onProgress?.(++searchesDone, searchUnits, 'search')
-        await sleep(180)
       }
     }
 
-    results = applyPackagePolicy(results, includePackages)
-
-    return results
+    console.info(`[Ticketmaster] ${duplicateCount} duplicate event IDs removed`)
   } catch (e) {
-    console.error(`searchTMLoop() error - ${e}`)
+    console.error(`searchTMLoop() error - ${e.message}`)
     onError?.(e)
-    return results
   }
+  const kept = applyPackagePolicy(results, includePackages)
+  console.info(`[Ticketmaster] ${kept.length} accepted, ${results.length - kept.length} package listings filtered`)
+  return kept
 }
 
 /**
@@ -249,7 +298,18 @@ function pickLargestImage(images) {
  * @param {array} artistsArr
  * @returns {array} eventsArr
  */
-function parseEvents(data, artistsArr) {
+// Pending identities may match their original source name, but never
+// unverified aliases. Ambiguous synthetic identities (without a record ID)
+// must not fall back to name matching: homonyms need explicit review.
+function safeArtistNames(artist) {
+  const identity = artist.identity
+  if (!identity) return [artist.originalName]
+  if (!identity.id && identity.status === 'needs_review') return []
+  if (identity.status === 'needs_review') return [artist.originalName]
+  return identityNames(identity)
+}
+
+function parseEvents(data, searchArtists) {
   const eventsArr = []
   if (!data || data.length === 0) return eventsArr
 
@@ -258,9 +318,16 @@ function parseEvents(data, artistsArr) {
     const image = pickLargestImage(item.images)
     const attractions = item?._embedded?.attractions || []
     let acts = attractions.map(act => act.name)
-    const isNameInList = attractions.some(attraction =>
-      artistsArr.includes(attraction.name)
-    )
+    const isNameInList = attractions.some(attraction => searchArtists.some(artist => {
+      const identity = artist.identity
+      const ids = identity?.providerIds.ticketmaster || []
+      if (attraction.id && ids.includes(attraction.id)) return true
+      // A conflicting provider ID must not be rescued by a same-name match.
+      if (attraction.id && ids.length) return false
+      const names = safeArtistNames(artist)
+      if (isTributeName(attraction.name) && !names.some(isTributeName)) return false
+      return names.some(name => normalizeArtistName(name) === normalizeArtistName(attraction.name))
+    }))
     if (!isNameInList) {
       // Some events (e.g. a small-venue show) have no attractions listed at
       // all, so the check above can never match even though the keyword
@@ -268,8 +335,12 @@ function parseEvents(data, artistsArr) {
       // and only when it's the artist's name on its own or leading the title
       // ("UNKLE", "UNKLE - Live"), not just contained somewhere in it.
       const titleArtist =
-        attractions.length === 0 && findArtistInTitle(item.name, artistsArr)
-      if (!titleArtist) return
+        attractions.length === 0 && !isTributeName(item.name) && findArtistInTitle(item.name,
+          searchArtists.flatMap(safeArtistNames))
+      if (!titleArtist) {
+        console.debug(`[Ticketmaster] Filtered ${item.id || item.name}: no matching attraction or title`)
+        return
+      }
       acts = [titleArtist]
     }
     let venueName, venueAddress, venueCity, venueState
@@ -281,12 +352,15 @@ function parseEvents(data, artistsArr) {
     })
 
     let date
-    const start = item.dates.start
-    if (start.localTime)
-      date = new Date(`${start.localDate} ${start.localTime}`)
-    else if (start.dateTime) date = new Date(start.dateTime)
-    else if (start.timeTBA || start.noSpecificTime)
-      date = new Date(start.localDate)
+    const start = item.dates?.start || {}
+    if (start.dateTime) date = new Date(start.dateTime)
+    else if (start.localDate && start.localTime)
+      date = new Date(`${start.localDate}T${start.localTime}Z`)
+    else if (start.localDate) date = new Date(`${start.localDate}T12:00:00Z`)
+    if (!date || isNaN(date)) {
+      console.debug(`[Ticketmaster] Filtered ${item.id || item.name}: missing or invalid event date`)
+      return
+    }
 
     // `isPackage` is only used to sort/filter within this run (see
     // applyPackagePolicy) - lib/eventsStore.js copies named fields only, so
@@ -294,13 +368,16 @@ function parseEvents(data, artistsArr) {
     const isPackage = isPackageListing(item.name)
     eventsArr.push({
       eName: item.name,
+      festivalEdition: festivalEdition(item),
       acts,
       venue: venueName,
       city: venueCity,
       date,
       urls: [
         {
-          name: isPackage ? 'Ticketmaster (package)' : 'Ticketmaster',
+          name: festivalEdition(item) ? item.name : isPackage ? 'Ticketmaster (package)' : 'Ticketmaster',
+          acts,
+          offerDate: start.localDate,
           url,
           // dates.status.code: onsale | offsale | cancelled | postponed |
           // rescheduled. "offsale" can mean sold out or sale window ended.
@@ -309,13 +386,17 @@ function parseEvents(data, artistsArr) {
         }
       ],
       image,
-      address: `${venueAddress}, ${venueCity}, ${venueState}`,
+      address: formatAddress(venueAddress, venueCity, venueState),
+      country: item._embedded?.venues?.[0]?.country?.name,
+      countryCode: item._embedded?.venues?.[0]?.country?.countryCode,
+      presentation: { localTime: start.localTime, absoluteTime: !!start.dateTime, localDate: start.localDate, timeZone: item.dates?.timezone || item._embedded?.venues?.[0]?.timezone, timeUnknown: !start.localTime || start.noSpecificTime === true || start.timeTBA === true || start.timeTBD === true },
       isPackage
     })
     console.info(
       `  [Ticketmaster] ${formatLogDate(date)} | ${item.name} @ ${venueName || 'unknown venue'}`
     )
   })
+  console.info(`[Ticketmaster] ${data.length} unique returned, ${eventsArr.length} artist/date matches, ${data.length - eventsArr.length} filtered`)
   return eventsArr
 }
 
@@ -329,16 +410,16 @@ function parseEvents(data, artistsArr) {
  * @returns {string|null} the matching artist, as spelled in artistsArr
  */
 function findArtistInTitle(title, artistsArr) {
-  const t = (title || '').trim().toLowerCase()
+  const t = normalizeArtistName(title)
   if (!t) return null
   let best = null
   for (const artist of artistsArr) {
-    const a = artist.trim().toLowerCase()
+    const a = normalizeArtistName(artist)
     if (!a || !t.startsWith(a)) continue
     const rest = t.slice(a.length)
     if (
       rest === '' ||
-      /^(\s*[-–—:|,(]|\s+(live|in concert|with|w\/|presents|tour)\b)/.test(rest)
+      /^(\s*[-:|,(]|\s+(live|in concert|with|w\/|presents|tour)\b)/.test(rest)
     ) {
       if (!best || artist.length > best.length) best = artist
     }
@@ -371,66 +452,7 @@ function pickSales(sales) {
   }
 }
 
-/**
- * ----------------------------------------------------------------------------------------------------------------
- * Resolves an artist name to a Ticketmaster attraction ID via the Attraction
- * Search endpoint, so events can later be fetched by ID instead of keyword.
- * Like the event keyword search, this is a fuzzy text match - prefer an
- * exact (case-insensitive) name match, and otherwise require a high
- * stringSimilarity score before accepting a result, to avoid batching in the
- * wrong artist's events.
- * @param {string} artistName
- * @param {string} apiKey
- * @returns {Promise<string|null>} the attraction ID, or null if no confident match was found
- */
-async function resolveAttractionId(artistName, apiKey) {
-  try {
-    const params = new URLSearchParams({
-      apikey: apiKey,
-      keyword: artistName,
-      size: '20',
-      locale: LOCALE_ALL
-    })
-    const response = await fetch(`${ATTRACTIONS_URL}?${params.toString()}`)
-    const body = await response.json()
-    if (!response.ok) {
-      throw new Error(
-        body?.errors?.[0]?.detail || 'Ticketmaster attraction search failed'
-      )
-    }
-
-    const attractions = body?._embedded?.attractions || []
-    if (attractions.length === 0) return null
-
-    const exact = attractions.find(
-      a => (a.name || '').toLowerCase() === artistName.toLowerCase()
-    )
-    if (exact) return exact.id
-
-    let best = null
-    let bestScore = 0
-    for (const a of attractions) {
-      const score = stringSimilarity(a.name || '', artistName)
-      if (score > bestScore) {
-        bestScore = score
-        best = a
-      }
-    }
-    return bestScore >= ATTRACTION_MATCH_THRESHOLD ? best.id : null
-  } catch (err) {
-    console.error(`resolveAttractionId('${artistName}') error: ${err}`)
-    return null
-  }
-}
-
-/**
- * ----------------------------------------------------------------------------------------------------------------
- * tmSearch
- * Fetch every page of events matching a single artist's keyword. Used as a
- * fallback for artists that couldn't be resolved to an attraction ID.
- * @param {string} keyword
- * @returns {array} results
- */
+// Keyword fallback for artists without a usable provider identity.
 const tmSearch = (keyword, config) =>
   tmSearchPaged({ keyword, config, pageSize: 20 })
 
@@ -464,12 +486,27 @@ const tmSearchPaged = async ({ keyword, attractionIds, config, pageSize }) => {
       attractionIds
     })
     const totalPages = body?.page?.totalPages || 0
-    if (body?._embedded) results.push(...body._embedded.events)
+    const maxPages = Math.ceil(1000 / pageSize)
+    if (totalPages > maxPages && attractionIds?.length > 1) {
+      // Narrow dense batches rather than asking for an inaccessible page.
+      // Retain the first page even if a later subquery fails or is cancelled.
+      if (body?._embedded?.events) results.push(...body._embedded.events)
+      const middle = Math.ceil(attractionIds.length / 2)
+      for (const ids of [attractionIds.slice(0, middle), attractionIds.slice(middle)]) {
+        if (isCancelRequested() || config.shouldStop?.()) break
+        results.push(...await tmSearchPaged({ keyword, attractionIds: ids, config, pageSize }))
+      }
+      return results
+    }
+    if (totalPages > maxPages) {
+      config.onError?.(new Error('Ticketmaster search exceeds its 1,000-result paging limit for one artist/area; results are incomplete. Narrow the search area.'))
+      console.warn('[Ticketmaster] One artist/area exceeds the 1,000-result paging limit; results are incomplete')
+    }
+    if (body?._embedded?.events) results.push(...body._embedded.events)
 
     page++
-    while (page < totalPages) {
+    while (page < Math.min(totalPages, maxPages)) {
       if (isCancelRequested()) break
-      await sleep(180)
       body = await fetchTMEvents({
         ...config,
         page,
@@ -477,12 +514,13 @@ const tmSearchPaged = async ({ keyword, attractionIds, config, pageSize }) => {
         keyword,
         attractionIds
       })
-      if (body?._embedded) results.push(...body._embedded.events)
+      if (body?._embedded?.events) results.push(...body._embedded.events)
       page++
     }
   } catch (err) {
     console.error(`tmSearchPaged() error: ${err}`)
     config.onError?.(err)
+    if (err.stopRun) config.onStop?.()
     return results
   }
   return results
@@ -498,6 +536,7 @@ const fetchTMEvents = async ({
   latlong,
   radius,
   units,
+  countryCode,
   page,
   size,
   keyword,
@@ -509,16 +548,16 @@ const fetchTMEvents = async ({
     size: String(size),
     locale: LOCALE_ALL
   })
-  if (latlong) params.set('latlong', latlong)
-  if (radius) params.set('radius', radius)
-  if (units) params.set('unit', units)
+  if (countryCode) params.set('countryCode', countryCode)
+  else {
+    if (latlong) params.set('latlong', latlong)
+    if (radius) params.set('radius', radius)
+    if (units) params.set('unit', units)
+  }
   if (keyword) params.set('keyword', keyword)
   if (attractionIds?.length) params.set('attractionId', attractionIds.join(','))
 
-  const response = await fetch(`${TICKETMASTER_URL}?${params.toString()}`)
-  const body = await response.json()
-  if (!response.ok) {
-    throw new Error(body?.errors?.[0]?.detail || 'Ticketmaster request failed')
-  }
+  const body = await requestTicketmaster(TICKETMASTER_URL, params)
+  console.debug(`[Ticketmaster] Page ${page}: ${body?._embedded?.events?.length || 0} events returned`)
   return body
 }

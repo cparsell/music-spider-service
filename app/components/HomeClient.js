@@ -2,6 +2,7 @@
 import { useState } from 'react'
 import TopArtistsTab from './TopArtistsTab'
 import ArtistListManager from './ArtistListManager'
+import ArtistIdentityManager from './ArtistIdentityManager'
 import EventsTab from './EventsTab'
 import SettingsTab from './SettingsTab'
 import DigestsTab from './DigestsTab'
@@ -100,10 +101,8 @@ export default function HomeClient({ defaultTab, isConfigured }) {
             />
           )}
           {tab === 'custom' && (
-            <ArtistListManager
-              apiPath='/api/artists/manual'
-              addLabel='Add'
-              description='Manually add artists that should always be included in event search.'
+            <ArtistIdentityManager
+              description='Select artists for concert discovery and review saved or imported artist identities.'
             />
           )}
           {tab === 'ignored' && (

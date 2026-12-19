@@ -1,20 +1,16 @@
-import {
-  manualArtists,
-  addManualArtist,
-  addManualArtists
-} from '@/lib/artistLists.js'
+import { manualArtists } from '../../../../lib/artistLists.js'
+import { getResolvedConfig } from '../../../../lib/settings.js'
+import { saveManualArtist, artistManagementData } from '../../../../lib/artistManagement.js'
 
 export async function GET() {
-  return Response.json({ artists: await manualArtists.getAll() })
+  return Response.json(await artistManagementData())
 }
 
 export async function POST(req) {
-  const { name, names } = await req.json()
   try {
-    const artists = Array.isArray(names)
-      ? await addManualArtists(names)
-      : await addManualArtist(name)
-    return Response.json({ artists })
+    const input = await req.json()
+    const config = await getResolvedConfig()
+    return Response.json(await saveManualArtist(input, config.ticketmasterApiKey))
   } catch (err) {
     return Response.json({ error: err.message }, { status: 400 })
   }
