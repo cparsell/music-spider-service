@@ -1,3 +1,4 @@
+import { formatAddress } from '../../../../lib/formatAddress.js'
 import {
   chunkArray,
   arrayRemoveDupes,
@@ -353,7 +354,7 @@ function parseEvents(data, artistsArr) {
         }
       ],
       image,
-      address: `${venueAddress}, ${venueCity}, ${venueState}`,
+      address: formatAddress(venueAddress, venueCity, venueState),
       isPackage
     })
     console.info(
