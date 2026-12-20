@@ -3,25 +3,15 @@ import { useState, useEffect, useRef, Fragment } from 'react'
 import StatusBar from './StatusBar'
 import TabLayout from './TabLayout'
 import { getSalePhase } from '../../lib/salePhase'
+import { formatVenueDate, formatVenueTime } from '../../lib/venueTime'
 import { cardGradientClasses } from '../../lib/cardGradient'
 import { StarIcon } from '../assets/SvgIcons'
 
-function formatDate(dateValue) {
-  const d = new Date(dateValue)
-  if (isNaN(d)) return String(dateValue)
-  const datePart = new Intl.DateTimeFormat('en-US', {
-    // timeZone: "America/Los_Angeles",
-    // year: "numeric",
-    weekday: 'short',
-    month: 'numeric',
-    day: 'numeric'
-  }).format(d)
-
-  const timePart = d
-    .toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-    .replace(':00', '')
-    .replace(' ', '')
-  return `${datePart}, ${timePart}`
+// The show's date and time at the venue,  e.g. "Sun, 6/13, 8pm"
+function formatDate(entry) {
+  const datePart = formatVenueDate(entry, { month: 'numeric' })
+  const timePart = formatVenueTime(entry)
+  return timePart ? `${datePart}, ${timePart}` : datePart
 }
 
 const STATUS_LABELS = {
@@ -225,7 +215,7 @@ function AddEventForm({ onSubmit, onCancel, saving }) {
       venue: form.venue,
       address: form.address,
       city: form.city,
-      date: form.date, // datetime-local, parsed as local time server-side
+      date: form.date, // datetime-local, the clock time at the venue
       acts: form.acts
         .split(',')
         .map(a => a.trim())
@@ -887,7 +877,7 @@ export default function EventsTab() {
                     <td className='py-2 pr-4 text-sm'>
                       {d && (
                         <span className='flex items-center gap-1.5 whitespace-nowrap'>
-                          {formatDate(d.date)}
+                          {formatDate(d)}
                           {(calendarAvailable || caldavAvailable) && (
                             <CalendarButton
                               googleAvailable={calendarAvailable}
@@ -1061,7 +1051,7 @@ export default function EventsTab() {
                           {/* Row 1: date, calendar button, "New" badge */}
                           <div className='flex items-center gap-1.5'>
                             <span className='text-neutral-100 shrink-0 flex items-center gap-1.5'>
-                              {formatDate(d.date)}
+                              {formatDate(d)}
                               {(calendarAvailable || caldavAvailable) && (
                                 <CalendarButton
                                   googleAvailable={calendarAvailable}

@@ -6,6 +6,7 @@ import {
   upsertEvent
 } from '@/lib/eventsStore.js'
 import { ignoredEvents } from '@/lib/ignoredEvents.js'
+import { parseListedStart } from '@/lib/venueTime.js'
 import { attachActsDisplay } from '@/lib/formatActs.js'
 
 export async function GET() {
@@ -27,8 +28,9 @@ export async function POST(req) {
     if (!eName) throw new Error('Event name is required')
     if (!venue) throw new Error('Venue is required')
 
-    const parsed = new Date(body.date)
-    if (!body.date || isNaN(parsed)) throw new Error('A valid date is required')
+    // The form's datetime-local value is the clock time at the venue.
+    const when = parseListedStart(body.date)
+    if (!when) throw new Error('A valid date is required')
 
     const acts = (Array.isArray(body.acts) ? body.acts : [])
       .map(str)
@@ -49,7 +51,7 @@ export async function POST(req) {
       city: str(body.city),
       address: str(body.address) || undefined,
       image: str(body.image) || undefined,
-      date: parsed.toISOString(),
+      ...when,
       acts,
       urls,
       source: 'manual'
@@ -69,10 +71,7 @@ export async function DELETE(req) {
     if (ignore) {
       const event = (await getEvents()).find(e => e.id === id)
       if (event) {
-        await ignoredEvents.addDates(
-          event,
-          (event.dates || []).map(d => d.date)
-        )
+        await ignoredEvents.addDates(event, event.dates || [])
       }
     }
     const events = await removeEvent(id)

@@ -4,6 +4,7 @@ import {
   setDateCalendarEventId,
   setDateCalDavEventId
 } from '@/lib/eventsStore.js'
+import { isDateOnly } from '@/lib/venueTime.js'
 import { attachActsDisplay } from '@/lib/formatActs.js'
 import { getResolvedConfig } from '@/lib/settings.js'
 import {
@@ -53,6 +54,7 @@ export async function POST(req, { params }) {
           description: (event.acts || []).join(', '),
           location: event.address || event.venue,
           start: date,
+          allDayDate: isDateOnly(dateEntry) ? dateEntry.localDate : undefined,
           url: dateEntry.urls?.[0]?.url
         })
         await setDateCalendarEventId(id, date, created.id)
@@ -69,6 +71,7 @@ export async function POST(req, { params }) {
           description: (event.acts || []).join(', '),
           location: event.address || event.venue,
           start: date,
+          allDayDate: isDateOnly(dateEntry) ? dateEntry.localDate : undefined,
           url: dateEntry.urls?.[0]?.url
         })
         await setDateCalDavEventId(id, date, created.id)

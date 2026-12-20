@@ -1,9 +1,6 @@
 import { queryRAEventListings } from '@/lib/resAdv.js'
-import {
-  formatDateDashes,
-  formatDateTimeB,
-  formatLogDate
-} from '@/lib/common.js'
+import { formatDateDashes, formatLogDate } from '@/lib/common.js'
+import { parseListedStart } from '@/lib/venueTime.js'
 import { getResolvedConfig } from '@/lib/settings.js'
 import { isCancelRequested } from '@/lib/searchProgress.js'
 
@@ -125,9 +122,15 @@ export const searchRA = async (artistList, onError) => {
       const acts = (listing.artists || []).map(a => a.name.toString())
       const shouldAddEvent = acts.some(act => artistList.includes(act))
       if (!shouldAddEvent) continue
-      const eventDate = new Date(listing.startTime)
+      // startTime is the venue's clock time with no offset; `date` carries
+      // only the day.
+      const when = parseListedStart(
+        listing.startTime || listing.date?.slice(0, 10),
+        listing.venue?.area?.ianaTimeZone
+      )
+      if (!when) continue
       eventMatches.push({
-        date: formatDateTimeB(eventDate),
+        ...when,
         eName: listing.title,
         city: '',
         venue: listing.venue?.name,
@@ -145,7 +148,7 @@ export const searchRA = async (artistList, onError) => {
         address: listing.venue?.address
       })
       console.info(
-        `  [Resident Advisor] ${formatLogDate(eventDate)} | ${listing.title} @ ${listing.venue?.name || 'unknown venue'}`
+        `  [Resident Advisor] ${formatLogDate(when.date)} | ${listing.title} @ ${listing.venue?.name || 'unknown venue'}`
       )
     }
 
